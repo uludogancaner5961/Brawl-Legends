@@ -1,0 +1,61 @@
+const jwt = require('jsonwebtoken');
+const User = require('./models/User');
+const Notification = require('./models/Notification');
+const Clan = require('./models/Clan');
+const C = require('../shared/constants');
+const { levelFromXp } = require('./game/rewards');
+const ctx = require('./context');
+
+const SECRET = () => process.env.JWT_SECRET;
+const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(err => {
+  if (err && err.status) return res.status(err.status).json({ error: err.message });
+  if (err && err.code === 11000) return res.status(409).json({ error: 'Bu kayıt zaten mevcut.' });
+  if (err && err.name === 'VersionError') return res.status(409).json({ error: 'Kayıt aynı anda başka bir işlemle değiştirildi, tekrar dene.' });
+  if (err && err.name === 'ValidationError') return res.status(400).json({ error: Object.values(err.errors)[0].message });
+  console.error('[api]', err);
+  res.status(500).json({ error: 'Sunucu hatası.' });
+});
+const fail = (status, message) => { const e = new Error(message); e.status = status; throw e; };
+const sign = user => jwt.sign({ id: String(user._id) }, SECRET(), { expiresIn: '7d' });
+const verify = token => jwt.verify(token, SECRET());
+
+async function auth(req, res, next) {
+  try {
+    const h = req.headers.authorization || '';
+    const token = h.startsWith('Bearer ') ? h.slice(7) : null;
+    if (!token) return res.status(401).json({ error: 'Giriş gerekli.' });
+    let payload;
+    try { payload = verify(token); } catch (e) { return res.status(401).json({ error: 'Oturum geçersiz.' }); }
+    const user = await User.findById(payload.id);
+    if (!user) return res.status(401).json({ error: 'Kullanıcı bulunamadı.' });
+    if (user.isBanned()) return res.status(403).json({ error: 'Hesabın yasaklandı: ' + (user.banReason || 'kural ihlali'), banned: true });
+    req.user = user; next();
+  } catch (e) { next(e); }
+}
+// Rol kontrolü her zaman veritabanındaki güncel kullanıcıdan yapılır (JWT içeriğine güvenilmez)
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') return res.status(403).json({ error: 'Yetkisiz.' });
+  next();
+}
+
+async function me(user) {
+  const lv = levelFromXp(user.xp);
+  let clan = null;
+  if (user.clan) { const c = await Clan.findById(user.clan).select('name tag'); if (c) clan = { id: c._id, name: c.name, tag: c.tag }; }
+  return {
+    id: user._id, username: user.username, email: user.email, role: user.role, avatar: user.avatar,
+    gold: user.gold, gems: user.gems, power: user.power, xp: lv.into, xpNeed: lv.need, level: lv.level,
+    trophies: user.trophies, league: C.leagueFor(user.trophies), wins: user.wins, losses: user.losses, draws: user.draws, stats: user.stats,
+    brawlers: user.brawlers.map(b => ({ id: b.id, level: b.level, trophies: b.trophies, highest: b.highest, wins: b.wins })),
+    shards: user.shards || {}, selectedBrawler: user.selectedBrawler, ownedSkins: user.ownedSkins, selectedSkins: user.selectedSkins || {},
+    ownedIcons: user.ownedIcons, chests: user.chests, clan, createdAt: user.createdAt
+  };
+}
+async function notify(userId, type, text, data) {
+  const n = await Notification.create({ user: userId, type, text, data });
+  const s = ctx.presence.get(String(userId));
+  if (s) s.emit('notify', { id: n._id, type, text, data });
+  return n;
+}
+const escapeRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+module.exports = { wrap, fail, sign, verify, auth, requireAdmin, me, notify, escapeRe };

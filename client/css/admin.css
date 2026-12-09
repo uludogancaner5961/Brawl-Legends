@@ -1,0 +1,12 @@
+body.admin{overflow:auto;touch-action:auto;user-select:text;-webkit-user-select:text;position:static;height:auto;min-height:100%;background:#120a30}
+#root{position:static}
+.a-card{max-width:380px;margin:12vh auto;background:#23155a;border:3px solid #0d0627;border-radius:16px;padding:22px}
+header{display:flex;gap:12px;align-items:center;padding:10px 16px;background:#23155a;border-bottom:3px solid #0d0627;position:sticky;top:0;z-index:5;flex-wrap:wrap}
+nav button{background:none;border:0;color:#a99cd9;font-weight:900;padding:8px 12px;border-radius:8px;font-size:15px}
+nav button.active{background:#ffc928;color:#3a2300}
+main{padding:16px;max-width:1100px;margin:0 auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:#23155a;border:3px solid #0d0627;border-radius:12px;padding:12px}.stat b{display:block;font-size:28px}.stat span{color:#a99cd9;font-size:12px;font-weight:800;text-transform:uppercase}
+.panel{background:#1b0f4f;border:3px solid #0d0627;border-radius:12px;padding:12px;margin-bottom:14px;overflow-x:auto}
+.tag{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:900;background:#444}.tag.ban{background:#e02550}.tag.on{background:#1fb35c}.tag.adm{background:#ffc928;color:#3a2300}
+textarea{width:100%;background:#12093a;border:3px solid #4a34a8;border-radius:10px;color:#fff;padding:10px;font-family:inherit;font-size:16px;min-height:90px}

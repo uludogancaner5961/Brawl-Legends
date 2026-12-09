@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brawl Legends · Yönetici Paneli</title><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"></head>
+<body class="admin"><div id="root">
+<div id="login" class="a-card"><h1>🛠️ Yönetici Girişi</h1><form id="lf" class="col"><label>Kullanıcı adı<input name="login" required></label><label>Şifre<input name="password" type="password" required></label><button class="btn btn-play" type="submit">Giriş</button><div id="le" class="error"></div></form></div>
+<div id="panel" class="hidden">
+  <header><b>🛠️ Brawl Legends Yönetim</b><nav id="nav"><button data-t="stats" class="active">Genel</button><button data-t="players">Oyuncular</button><button data-t="matches">Maçlar</button><button data-t="announce">Duyuru</button></nav><span class="spacer"></span><span id="who"></span><button id="out" class="btn btn-sm btn-red">Çıkış</button></header>
+  <main id="view"></main>
+</div></div>
+<script src="/js/admin.js"></script></body></html>

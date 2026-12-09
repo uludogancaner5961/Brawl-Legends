@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a1040">
+<title>Brawl Legends</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E⚔️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/menu.css">
+<link rel="stylesheet" href="/css/game.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Yükleniyor -->
+  <div id="screen-boot" class="screen active"><div class="boot-logo">BRAWL<br><span>LEGENDS</span></div><div class="spinner"></div></div>
+
+  <!-- Giriş / Kayıt -->
+  <div id="screen-auth" class="screen">
+    <div class="auth-bg"></div>
+    <div class="auth-card">
+      <div class="logo">BRAWL<span>LEGENDS</span></div>
+      <div class="tabs" id="auth-tabs"><button class="tab active" data-tab="login">Giriş Yap</button><button class="tab" data-tab="register">Kayıt Ol</button></div>
+      <form id="form-login" autocomplete="on">
+        <label>Kullanıcı adı veya e-posta<input name="login" required autocomplete="username"></label>
+        <label>Şifre<input name="password" type="password" required autocomplete="current-password"></label>
+        <button class="btn btn-play" type="submit">GİRİŞ YAP</button>
+      </form>
+      <form id="form-register" class="hidden" autocomplete="on">
+        <label>Kullanıcı adı<input name="username" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="username"></label>
+        <label>E-posta<input name="email" type="email" required autocomplete="email"></label>
+        <label>Şifre (en az 6 karakter)<input name="password" type="password" required minlength="6" autocomplete="new-password"></label>
+        <button class="btn btn-green" type="submit">HESAP OLUŞTUR</button>
+      </form>
+      <div id="auth-error" class="error"></div>
+    </div>
+  </div>
+
+  <!-- Ana menü -->
+  <div id="screen-menu" class="screen">
+    <div class="menu-bg"></div>
+    <header class="topbar">
+      <button class="player-pill" id="btn-profile"><canvas id="top-avatar" width="56" height="56"></canvas>
+        <div class="pp-info"><b id="pp-name">-</b><div class="xpbar"><i id="pp-xp"></i><span id="pp-level">1</span></div></div></button>
+      <div class="pill trophy" id="pill-trophy" title="Toplam kupa">🏆 <b id="pp-trophies">0</b><small id="pp-league"></small></div>
+      <div class="spacer"></div>
+      <div class="pill gold" title="Altın">🪙 <b id="pp-gold">0</b></div>
+      <div class="pill gem" title="Elmas">💎 <b id="pp-gems">0</b></div>
+      <div class="pill power" title="Geliştirme puanı">⚡ <b id="pp-power">0</b></div>
+      <button class="icon-btn" id="btn-notif" title="Bildirimler">🔔<i id="notif-dot" class="dot hidden"></i></button>
+      <button class="icon-btn" id="btn-settings" title="Ayarlar">⚙️</button>
+    </header>
+    <main class="stage">
+      <nav class="side side-left">
+        <button class="nav-btn" data-open="shop"><span>🛒</span>Mağaza</button>
+        <button class="nav-btn" data-open="chests"><span>🎁</span>Sandıklar<i id="chest-dot" class="dot hidden"></i></button>
+        <button class="nav-btn" data-open="quests"><span>📜</span>Görevler<i id="quest-dot" class="dot hidden"></i></button>
+        <button class="nav-btn" data-open="friends"><span>👥</span>Arkadaşlar</button>
+      </nav>
+      <section class="center">
+        <div class="hero"><canvas id="hero-canvas" width="360" height="360"></canvas><div class="hero-shadow"></div></div>
+        <div class="hero-name" id="hero-name">-</div>
+        <div class="hero-sub" id="hero-sub">-</div>
+        <div class="hero-stats" id="hero-stats"></div>
+        <div class="play-row">
+          <button class="btn btn-mode" id="btn-mode"><span id="mode-icon">⚽</span><b id="mode-name">Savaş Topu</b><small>Mod seç ▾</small></button>
+          <button class="btn btn-play btn-big" id="btn-play">OYNA</button>
+        </div>
+      </section>
+      <nav class="side side-right">
+        <button class="nav-btn" data-open="characters"><span>🦸</span>Karakterler</button>
+        <button class="nav-btn" data-open="clan"><span>🛡️</span>Klan</button>
+        <button class="nav-btn" data-open="leaderboard"><span>🏅</span>Liderlik</button>
+        <button class="nav-btn" data-open="spectate"><span>📺</span>Maç İzle</button>
+      </nav>
+    </main>
+    <div class="announce hidden" id="announce"></div>
+  </div>
+
+  <!-- Oda lobisi -->
+  <div id="screen-lobby" class="screen"><div class="menu-bg"></div><div class="lobby-wrap" id="lobby-body"></div></div>
+
+  <!-- Oyun -->
+  <div id="screen-game" class="screen">
+    <canvas id="game-canvas"></canvas>
+    <div id="touch-ui" class="hidden">
+      <div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div></div>
+      <div id="atk-zone">
+        <div id="btn-super" class="tbtn"><span>★</span><i id="super-fill"></i></div>
+        <div id="btn-kick" class="tbtn hidden"><span>⚽</span></div>
+        <div id="btn-attack" class="tbtn"><span>⚔</span><div id="atk-aim"></div></div>
+      </div>
+    </div>
+    <button id="btn-leave-game" class="leave-btn" title="Maçtan ayrıl">✕</button>
+    <div id="spec-bar" class="spec-bar hidden"><span>📺 İzleyici modu (4 sn gecikmeli)</span><button class="btn btn-red" id="btn-spec-exit">Çık</button></div>
+    <div id="rotate-hint" class="rotate-hint">📱 Daha iyi deneyim için telefonu yatay çevir</div>
+    <div id="conn-warn" class="conn-warn hidden">Bağlantı koptu - yeniden bağlanılıyor…</div>
+  </div>
+
+  <!-- Maç sonucu -->
+  <div id="screen-result" class="screen"><div class="menu-bg"></div><div class="result-wrap" id="result-body"></div></div>
+
+  <!-- Eşleştirme -->
+  <div id="mm-overlay" class="overlay hidden">
+    <div class="mm-card"><div class="spinner"></div><h2 id="mm-title">Rakipler aranıyor…</h2><div id="mm-info" class="muted"></div>
+      <div id="mm-time" class="mm-time">0:00</div><button class="btn btn-red" id="btn-mm-cancel">İptal</button></div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toasts"></div>
+</div>
+<script src="/shared/constants.js"></script>
+<script src="/shared/characters.js"></script>
+<script src="/shared/physics.js"></script>
+<script src="/shared/maps.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
