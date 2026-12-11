@@ -1,7 +1,7 @@
 /* Özgün sesler: WebAudio ile sentezlenir (telif sorunu yok). */
 let ctx = null, master = null, musicGain = null, musicTimer = null;
-export const settings = Object.assign({ sound: true, music: true, volume: 0.7, quality: 'high' }, JSON.parse(localStorage.getItem('bl_settings') || '{}'));
-export function saveSettings() { localStorage.setItem('bl_settings', JSON.stringify(settings)); if (master) master.gain.value = settings.sound ? settings.volume : 0; applyMusic(); }
+export const settings = Object.assign({ sound: true, music: true, volume: 0.7, quality: (matchMedia('(pointer:coarse)').matches ? 'medium' : 'high') }, JSON.parse(localStorage.getItem('bl_settings') || '{}'));
+export function saveSettings() { localStorage.setItem('bl_settings', JSON.stringify(settings)); document.body && document.body.classList.toggle('q-low', settings.quality === 'low'); window.dispatchEvent(new CustomEvent('bl-quality')); if (master) master.gain.value = settings.sound ? settings.volume : 0; applyMusic(); }
 function ensure() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
@@ -44,6 +44,8 @@ export function sfx(name) {
     case 'kill': tone(600, .1, 'square', .15, -400); tone(300, .25, 'sawtooth', .14, -200, .08); break;
     case 'pickup': tone(700, .06, 'triangle', .15); tone(1000, .08, 'triangle', .15, 0, .05); break;
     case 'gem': tone(1200, .07, 'sine', .18); tone(1800, .12, 'sine', .15, 0, .06); break;
+    case 'cdtick': tone(880, .05, 'square', .12); break;
+    case 'cdwarn': tone(1200, .09, 'square', .16); tone(900, .09, 'square', .12, 0, .1); break;
     case 'kick': noise(.1, .25, 600); tone(130, .12, 'sine', .3, -60); break;
     case 'wall': tone(260, .06, 'triangle', .12, -80); break;
     case 'goal': [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, .22, 'square', .17, 0, i * .12)); noise(.8, .15, 3000, .1); break;
@@ -75,3 +77,19 @@ export function applyMusic() {
 }
 export function unlockAudio() { ensure(); applyMusic(); }
 export function stopMusic() { if (musicTimer) { clearInterval(musicTimer); musicTimer = null; } }
+
+/* Karaktere özel saldırı / süper sesleri: kimlikten türetilen sabit parametreler (her karakter farklı tınlar), sınıfa göre karakter. */
+const CLS_SND = { 'Tank': ['square', 150, -60, .16], 'Keskin Nişancı': ['sawtooth', 520, -300, .11], 'Destek': ['sine', 640, 160, .14], 'Suikastçı': ['triangle', 420, -200, .12], 'Savaşçı': ['sawtooth', 300, -140, .14] };
+function hashId(id) { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+export function sfxAttack(bid, cls, kind) {
+  const key = 'atk' + bid; const now = performance.now(); if (last[key] && now - last[key] < 70) return; last[key] = now;
+  const [w, f, sl, v] = CLS_SND[cls] || CLS_SND['Savaşçı'], h = hashId(bid), k = 0.8 + (h % 40) / 100, wave = ['square', 'sawtooth', 'triangle'][h % 3];
+  if (kind === 'melee') { noise(.1 + (h % 5) / 100, .16, 700 + (h % 7) * 200); tone(f * k * .6, .1, wave, v, sl * .5); }
+  else if (kind === 'lob') { tone(f * k * .5, .22, 'triangle', v, 260); noise(.05, .08, 1500); }
+  else { tone(f * k, .1 + (h % 4) / 60, wave === 'square' ? w : wave, v, sl * k); if (h % 2) noise(.05, .06, 2500 + (h % 9) * 200); }
+}
+export function sfxSuper(bid, cls) {
+  const h = hashId(bid + 's'), base = 200 + (h % 8) * 40;
+  tone(base, .45, ['sawtooth', 'square', 'triangle'][h % 3], .2, 500 + (h % 5) * 120); tone(base * 2, .35, 'square', .1, 900, .1); noise(.3, .12, 3000 + (h % 6) * 500);
+  if (h % 3 === 0) tone(base * 3, .25, 'sine', .1, -300, .2);
+}

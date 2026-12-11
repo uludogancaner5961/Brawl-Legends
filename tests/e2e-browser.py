@@ -14,7 +14,8 @@ async def register(page, tag):
     n = f"{tag}{int(time.time())%100000}"
     await page.fill('#form-register [name=username]', n); await page.fill('#form-register [name=email]', n + "@t.com"); await page.fill('#form-register [name=password]', "secret12")
     await page.click('#form-register button[type=submit]'); await page.wait_for_selector("#screen-menu.active", timeout=8000)
-    await page.wait_for_selector(".reward-screen button", timeout=5000); await page.click(".reward-screen button"); await page.wait_for_timeout(400)   # hoş geldin hediyesi ekranı
+    for _ in range(3):
+        await page.wait_for_selector(".reward-screen button", timeout=5000); await page.click(".reward-screen button"); await page.wait_for_timeout(900)   # hoş geldin hediyesi ekranı
     return n
 
 async def main():

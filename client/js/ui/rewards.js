@@ -13,6 +13,8 @@ export function describeReward(r) {
     case 'skin': { const s = CH.skinById[r.id]; return { img: portraitURL(s.charId, 120, s.colors), title: s.name, sub: 'Yeni görünüm · ' + CH.byId[s.charId].name, rarity: 'epic' }; }
     case 'char': { const c = CH.byId[r.id]; return { img: portraitURL(r.id, 120), title: c.name, sub: 'YENİ KARAKTER! · ' + C.RARITIES[c.rarity].name, rarity: c.rarity, big: true }; }
     case 'dupe': { const c = CH.byId[r.id]; return { img: portraitURL(r.id, 120), title: `+${num(r.amount)} Altın`, sub: `${c.name} zaten sende — altına çevrildi`, rarity: 'common' }; }
+    case 'icon': return { icon: r.id.slice(5), title: 'Profil İkonu', sub: 'Yeni ikon', rarity: 'epic' };
+    case 'cos': { const d = window.BL.COS.byId[r.id]; return { icon: d ? (d.emoji || ({ frame: '🖼️', card: '🃏', emoji: '😎', fx: '🌈', badge: '🏅' }[window.BL.COS.KIND(r.id)])) : '🎁', title: d ? d.name : 'Kozmetik', sub: 'Yeni kozmetik · Profil > Görünüm', rarity: d && d.rarity || 'epic' }; }
     default: return { icon: '🎁', title: 'Ödül', sub: '', rarity: 'common' };
   }
 }
@@ -43,4 +45,20 @@ export function showRewards(rewards, opts = {}) {
   setTimeout(() => ok.classList.remove('hidden'), 700 + items.length * 450);
   el.addEventListener('pointerdown', e => { if (e.target === el && !ok.classList.contains('hidden')) finish(); });
   return { close: finish };
+}
+
+/** Geçiş/kozmetik hücreleri için kısa ödül etiketi ({t,v,n} biçimi). */
+export function passLabel(r) {
+  const COS = window.BL.COS;
+  switch (r.t) {
+    case 'gold': return { icon: '🪙', text: num(r.v) };
+    case 'gems': return { icon: '💎', text: num(r.v) };
+    case 'power': return { icon: '⚡', text: num(r.v) };
+    case 'box': return { icon: C.BOXES[r.v].icon, text: (r.n > 1 ? r.n + '× ' : '') + C.BOXES[r.v].name.replace(' Kutu', ''), img: null };
+    case 'skin': { const sk = CH.skinById[r.v]; return { icon: '🎭', text: sk ? sk.name : 'Kostüm', img: sk ? portraitURL(sk.charId, 56, sk.colors) : null }; }
+    case 'char': return { icon: '🦸', text: CH.byId[r.v].name, img: portraitURL(r.v, 56) };
+    case 'icon': return { icon: r.v.slice(5), text: 'İkon' };
+    case 'cos': { const d = COS.byId[r.v]; return { icon: ({ frame: '🖼️', card: '🃏', emoji: '😎', fx: '🌈', badge: (d && d.emoji) || '🏅' })[COS.KIND(r.v)], text: d ? d.name.replace(' (Efsane)', '').replace(' (Plus)', '') : r.v }; }
+  }
+  return { icon: '🎁', text: '?' };
 }

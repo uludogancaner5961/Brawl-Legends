@@ -1,8 +1,8 @@
 /* Karakter çizimi (özgün, kodla çizilmiş). Hem oyun içinde hem portrelerde kullanılır. */
 const CH = window.BL.CH;
 const OUT = '#1a0f3a';
-const SIZE = { granit: 1.2, mamut: 1.42, golge: .95, nisan: .95, sahin: .92, zehir: .96, bomba: 1.0, okcu: .94, ruzgar: .93, dikenli: 1.3, robo: 1.12, simsek: .95, bilge: .98, kaplan: .97, demirci: 1.38, cin: 1.0, hayalet: .96, ejder: 1.25 };
-const SKIN_TONE = { granit: '#e7b98f', alev: '#ffd1a1', nisan: '#f0c9a0', sifa: '#ffe0bd', golge: '#cbb6e8', tuzak: '#e8b887', mamut: '#d8cce8', firtina: '#ffd6b0', koruyucu: '#f5cfa6', sahin: '#e9b98e', zehir: '#b9e6a8', dondurucu: '#d6f3ff', bomba: '#e8b887', okcu: '#f0c9a0', ruzgar: '#d9f0e8', dikenli: '#a9d98f', robo: '#aab7c4', simsek: '#ffd9b0', bilge: '#e6c9a8', kaplan: '#f3c38a', demirci: '#d9a47a', cin: '#7fc4ff', hayalet: '#dfe6ee', ejder: '#f2a07b' };
+const SIZE = { granit: 1.2, mamut: 1.42, golge: .95, nisan: .95, sahin: .92, zehir: .96, bomba: 1.0, okcu: .94, ruzgar: .93, dikenli: 1.3, robo: 1.12, simsek: .95, bilge: .98, kaplan: .97, demirci: 1.38, cin: 1.0, hayalet: .96, ejder: 1.25, aurora: 1.05 };
+const SKIN_TONE = { granit: '#e7b98f', alev: '#ffd1a1', nisan: '#f0c9a0', sifa: '#ffe0bd', golge: '#cbb6e8', tuzak: '#e8b887', mamut: '#d8cce8', firtina: '#ffd6b0', koruyucu: '#f5cfa6', sahin: '#e9b98e', zehir: '#b9e6a8', dondurucu: '#d6f3ff', bomba: '#e8b887', okcu: '#f0c9a0', ruzgar: '#d9f0e8', dikenli: '#a9d98f', robo: '#aab7c4', simsek: '#ffd9b0', bilge: '#e6c9a8', kaplan: '#f3c38a', demirci: '#d9a47a', cin: '#7fc4ff', hayalet: '#dfe6ee', ejder: '#f2a07b', aurora: '#d9f2ff' };
 const cache = {};
 function hex(c) { if (cache[c]) return cache[c]; const n = parseInt(c.slice(1), 16); return (cache[c] = [n >> 16, (n >> 8) & 255, n & 255]); }
 export function shade(c, k) { const [r, g, b] = hex(c); const f = v => Math.max(0, Math.min(255, Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k)))); return `rgb(${f(r)},${f(g)},${f(b)})`; }
@@ -37,6 +37,7 @@ const HEAD = {
   demirci(c, a, b, f) { rrect(c, -12, -37, 24, 11, 5, '#9aa3ad'); rrect(c, -14, -29, 28, 4, 2, '#6c747e'); rrect(c, -9, -19, 18, 8, 3, '#5b3a29', false); },
   cin(c, a, b, f, t) { poly(c, [-8, -35, 0, -50 + Math.sin(t * 4) * 2, 8, -35], b); rrect(c, -13, -31, 26, 5, 2, '#ffd23f'); circ(c, 0, -29, 2.5, '#ff5bf0', false); },
   hayalet(c, a, b, f, t) { c.beginPath(); c.arc(0, -26, 14, 3.14, 6.28); c.lineTo(14, -8); for (let i = 3; i >= -3; i--) c.lineTo(i * 4.6, -8 + (i % 2 ? 5 + Math.sin(t * 6 + i) : 0)); c.closePath(); c.fillStyle = 'rgba(214,234,251,.92)'; c.fill(); c.stroke(); circ(c, -4, -27, 2.6, '#22314a', false); circ(c, 4, -27, 2.6, '#22314a', false); },
+  aurora(c, a, b, f, t) { for (let i = -2; i <= 2; i++) poly(c, [i * 5 - 2, -34, i * 6, -50 - (2 - Math.abs(i)) * 3 - Math.sin(t * 4 + i) * 2, i * 5 + 2, -34], i % 2 ? a : b); circ(c, 0, -34, 3, '#fff', false); },
   ejder(c, a, b, f, t) { poly(c, [-11, -32, -14, -46, -5, -35], b); poly(c, [11, -32, 14, -46, 5, -35], b); poly(c, [-3, -37, 0, -47, 3, -37], '#fff', false); poly(c, [f * 8, -23, f * 20, -21, f * 8, -17], a); circ(c, f * 12, -21, 1.4, '#222', false); }
 };
 const BACK = {
@@ -53,6 +54,7 @@ const BACK = {
   kaplan(c, a, b, f, t) { c.beginPath(); c.moveTo(-10, 8); c.quadraticCurveTo(-30, 8 + Math.sin(t * 6) * 4, -28, -10); c.lineWidth = 6; c.strokeStyle = a; c.stroke(); c.lineWidth = 2.5; c.strokeStyle = OUT; },
   cin(c, a, b, f, t) { c.globalAlpha *= .75; poly(c, [-9, 4, 9, 4, 5, 22 + Math.sin(t * 5) * 2, -5, 24], b); c.globalAlpha /= .75; },
   hayalet(c, a, b, f, t) { c.globalAlpha *= .35; ell(c, 0, 4, 20, 22, '#bfe3ff', false); c.globalAlpha /= .35; },
+  aurora(c, a, b, f, t) { c.globalAlpha *= .6; const w = Math.sin(t * 5) * 5; poly(c, [-8, -12, -34, -30 + w, -26, 2], a); poly(c, [8, -12, 34, -30 + w, 26, 2], b); c.globalAlpha /= .6; },
   ejder(c, a, b, f, t) { const w = Math.sin(t * 7) * 4; poly(c, [-10, -10, -36, -26 + w, -30, 2], shade(a, -.25)); poly(c, [10, -10, 36, -26 + w, 30, 2], shade(a, -.25)); poly(c, [-10, 6, -30, 20, -22, 24], a); }
 };
 const FRONT = {
@@ -68,6 +70,7 @@ const FRONT = {
   kaplan(c, a, b) { for (let i = -1; i <= 1; i++) rrect(c, i * 7 - 1.5, -10, 3, 8, 1, b, false); },
   demirci(c, a, b) { rrect(c, -12, 0, 24, 12, 3, '#5b3a29', false); },
   cin(c, a, b) { rrect(c, -11, 2, 22, 4, 2, '#ffd23f', false); },
+  aurora(c, a, b) { ell(c, 0, -4, 9, 3, b, false); ell(c, 0, 2, 7, 2.5, a, false); },
   ejder(c, a, b) { for (let i = 0; i < 3; i++) ell(c, 0, -6 + i * 6, 8 - i, 2.5, '#f7c97a', false); }
 };
 function weapon(c, bid, aim, hx, hy, a, b, t, attacking) {
@@ -82,6 +85,7 @@ function weapon(c, bid, aim, hx, hy, a, b, t, attacking) {
   else if (bid === 'okcu') { c.beginPath(); c.arc(8, 0, 16, -1.3, 1.3); c.lineWidth = 4; c.strokeStyle = '#8d5a2b'; c.stroke(); c.lineWidth = 1.2; c.strokeStyle = '#eee'; c.beginPath(); c.moveTo(8 + Math.cos(-1.3) * 16, Math.sin(-1.3) * 16); c.lineTo(attacking ? 0 : 6, 0); c.lineTo(8 + Math.cos(1.3) * 16, Math.sin(1.3) * 16); c.stroke(); c.lineWidth = 2.5; c.strokeStyle = OUT; }
   else if (bid === 'robo') { rrect(c, 0, -5, 22, 10, 3, '#46525e'); circ(c, 24, 0, 4.5, b); }
   else if (bid === 'hayalet') { rrect(c, 0, -2, 22, 4, 2, '#9fb7d0'); circ(c, 24, 0, 4, '#bfe3ff'); }
+  else if (bid === 'aurora') { rrect(c, 0, -3, 22, 6, 3, '#5b4a9a'); circ(c, 25, 0, 5, '#7ff5ff'); circ(c, 25, 0, 2.5, '#fff', false); }
   else if (bid === 'ejder') { rrect(c, 0, -4, 18, 8, 3, '#7a2a1e'); poly(c, [18, -6, 28, 0, 18, 6], '#ff8a1f'); }
   else if (bid === 'ruzgar' || bid === 'simsek' || bid === 'dikenli') { rrect(c, 0, -3, 20, 6, 3, '#4a4a5a'); circ(c, 22, 0, 4.5, b); }
   else if (bid === 'nisan' || bid === 'sahin') { rrect(c, 0, -2.5, 30, 5, 2, '#444'); rrect(c, 6, -5, 8, 3, 1, a); }

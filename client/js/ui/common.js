@@ -38,3 +38,19 @@ export function leagueBadge(tr) { const l = C.leagueFor(tr); return `<span class
 export const num = n => Number(n || 0).toLocaleString('tr-TR');
 export function rarityTag(r) { const x = C.RARITIES[r]; return `<span class="rarity" style="background:${x.color}">${x.name}</span>`; }
 export const priceHTML = p => Object.entries(p || {}).map(([k, v]) => `<span class="price">${k === 'gold' ? '🪙' : '💎'} ${num(v)}</span>`).join(' ') || 'Ücretsiz';
+
+/* ---- Kozmetik görünümü: isim efekti, çerçeve, savaş kartı ---- */
+const COSM = () => window.BL.COS;
+export function nameHTML(name, style) {
+  const d = style && style.fx && COSM().byId[style.fx];
+  return d ? `<span class="${d.css}" data-text="${esc(name)}">${esc(name)}</span>` : esc(name);
+}
+export function frameClass(style) { const d = style && style.frame && COSM().byId[style.frame]; return d ? d.css : ''; }
+/** Savaş kartı: isim, profil resmi, kupa, seçili karakter, seviye, unvan (lig), klan, rozet. */
+export function battleCardHTML(p, extra = '') {
+  const st = p.style || {}, cd = COSM().byId[st.card] || COSM().byId['card:basic'], bd = st.badge && COSM().byId[st.badge];
+  const lg = C.leagueFor(p.trophies || 0);
+  return `<div class="bcard ${cd.css} ${extra}"><div class="bc-bg"></div><div class="bc-av ${frameClass(st)}">${p.bid ? `<img class="avatar" src="${portraitURL(p.bid, 72, p.colors)}">` : avatarHTML(p.avatar)}</div>
+    <div class="bc-info"><div class="bc-name">${nameHTML(p.name || p.username, st)}${bd ? ` <span title="${esc(bd.name)}">${bd.emoji}</span>` : ''}</div>
+    <div class="bc-sub">${p.clan ? `<b>[${esc(p.clan)}]</b> ` : ''}Sv.${p.level || 1} · <span style="color:${lg.color}">${lg.name}</span></div><div class="bc-tr">🏆 ${num(p.trophies)}</div></div></div>`;
+}

@@ -38,13 +38,13 @@ function rollOne(user, box, rng) {
     case 'power': { const n = ri(rng, cat.min, cat.max); user.power += n; return { kind: 'power', amount: n }; }
     case 'gems': { const n = ri(rng, cat.min, cat.max); user.gems += n; return { kind: 'gems', amount: n }; }
     case 'skin': {
-      const pool = CH.SKINS.filter(s => user.brawler(s.charId) && !user.ownedSkins.includes(s.id));
+      const pool = CH.SKINS.filter(s => !s.passOnly && user.brawler(s.charId) && !user.ownedSkins.includes(s.id));
       if (!pool.length) { const n = ri(rng, 150, 300); user.gold += n; return { kind: 'gold', amount: n, note: 'Alınabilecek görünüm kalmadı: altına çevrildi' }; }
       return grantSkin(user, pool[Math.floor(rng() * pool.length)].id);
     }
     case 'char': {
-      const rar = weighted(rng, C.RARITY_ORDER.filter(r => CH.CHARACTERS.some(c => c.rarity === r)), r => box.rarity[r] || 0);
-      const list = CH.CHARACTERS.filter(c => c.rarity === rar.valueOf());
+      const rar = weighted(rng, C.RARITY_ORDER.filter(r => CH.CHARACTERS.some(c => c.rarity === r && !c.season)), r => box.rarity[r] || 0);
+      const list = CH.CHARACTERS.filter(c => c.rarity === rar.valueOf() && !c.season);
       return grantCharacter(user, list[Math.floor(rng() * list.length)].id);
     }
   }
@@ -60,7 +60,7 @@ function oddsOf(boxId) {
   const box = C.BOXES[boxId]; const tw = box.table.reduce((s, x) => s + x.w, 0); const rw = Object.values(box.rarity).reduce((s, x) => s + x, 0);
   const label = { gold: 'Altın', power: 'Geliştirme puanı', gems: 'Elmas', skin: 'Kostüm', char: 'Karakter' };
   const cats = box.table.map(x => ({ kind: x.kind, name: label[x.kind], pct: +(x.w / tw * 100).toFixed(1), min: x.min, max: x.max }));
-  const chars = C.RARITY_ORDER.map(r => ({ rarity: r, name: C.RARITIES[r].name, pct: +((box.rarity[r] || 0) / rw * 100).toFixed(2), count: CH.CHARACTERS.filter(c => c.rarity === r).length }));
+  const chars = C.RARITY_ORDER.map(r => ({ rarity: r, name: C.RARITIES[r].name, pct: +((box.rarity[r] || 0) / rw * 100).toFixed(2), count: CH.CHARACTERS.filter(c => c.rarity === r && !c.season).length }));
   const charPct = box.table.find(x => x.kind === 'char').w / tw * 100;
   return { id: box.id, name: box.name, icon: box.icon, color: box.color, price: box.price, rolls: box.rolls, categories: cats, rarities: chars,
     perRollCharacterPct: +charPct.toFixed(1), dupeNote: 'Sahip olduğun karakter çıkarsa altın alırsın.' };
@@ -78,6 +78,8 @@ function applyRewards(user, rewards) {
       case 'box': user.chests[r.v] = (user.chests[r.v] || 0) + n; out.push({ kind: 'box', id: r.v, amount: n }); break;
       case 'skin': out.push(grantSkin(user, r.v)); break;
       case 'char': out.push(grantCharacter(user, r.v)); break;
+      case 'icon': if (!user.ownedIcons.includes(r.v)) user.ownedIcons.push(r.v); out.push({ kind: 'icon', id: r.v }); break;
+      case 'cos': if (!user.cosmetics.includes(r.v)) user.cosmetics.push(r.v); out.push({ kind: 'cos', id: r.v }); break;
       default: throw new Error('Bilinmeyen ödül: ' + r.t);
     }
   }

@@ -10,10 +10,14 @@ import { openShop, openQuests } from './ui/shop.js';
 import { openBoxes } from './ui/boxes.js';
 import { openRoad } from './ui/road.js';
 import { openMapHub } from './ui/mapeditor.js';
-import { maybeShowWelcomeGift } from './ui/gift.js';
+import { openPass } from './ui/pass.js';
+import { battleCardHTML } from './ui/common.js';
+import { showRewards } from './ui/rewards.js';
+import { maybeShowWelcomeGift, maybeShowGift2, maybeShowGift3 } from './ui/gift.js';
 import { openProfile, openSettings } from './ui/profile.js';
 import { openLeaderboard } from './ui/leaderboard.js';
-import { openFriends, openClan, openNotifications } from './ui/social.js';
+import { openFriends, openNotifications } from './ui/social.js';
+import { openClan } from './ui/clan.js';
 import { renderLobby, openSpectate } from './ui/lobby.js';
 import { GameSession } from './game/engine.js';
 const { C, CH } = window.BL;
@@ -28,7 +32,7 @@ async function enter(user) {
   setUser(user);
   await net.connect();
   show('menu'); startHero(); applyMusic();
-  setTimeout(() => maybeShowWelcomeGift(S.user), 500);
+  setTimeout(() => { const w = () => { maybeShowWelcomeGift(S.user, () => maybeShowGift3(S.user)) || maybeShowGift3(S.user); }; if (!maybeShowGift2(S.user, w)) w(); }, 500);
   const n = (await api('/profile/notifications').catch(() => ({ notifications: [] }))).notifications; if (n.some(x => !x.read)) $('#notif-dot').classList.remove('hidden');
   api('/economy/quests').then(r => $('#quest-dot').classList.toggle('hidden', !r.quests.some(q => !q.done && q.progress > 0))).catch(() => {});
 }
@@ -44,7 +48,7 @@ async function boot() {
 ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => unlockAudio(), { once: true }));
 
 // ---------------------------------------------------------------- menü bağlantıları
-const panels = { characters: () => openCharacters(), shop: () => openShop(), chests: openBoxes, road: openRoad, maps: () => openMapHub(), quests: openQuests, friends: () => openFriends(() => home()), clan: openClan, leaderboard: openLeaderboard, spectate: openSpectate };
+const panels = { characters: () => openCharacters(), shop: () => openShop(), chests: openBoxes, road: openRoad, maps: () => openMapHub(), quests: openQuests, friends: () => openFriends(() => home()), clan: openClan, pass: () => openPass(),  leaderboard: openLeaderboard, spectate: openSpectate };
 window.BL.panels = panels;
 $$('[data-open]').forEach(b => b.onclick = () => panels[b.dataset.open]());
 $('#btn-profile').onclick = () => openProfile();
@@ -60,15 +64,21 @@ $('#btn-mode').onclick = () => openModePicker(handlers);
 $('#btn-play').onclick = () => queue();
 
 // ---------------------------------------------------------------- eşleştirme
-let mmTimer = null;
+let mmTimer = null, mmSeq = 0;
+// Eşleşme durumu: idle -> searching -> (match:start) -> in-game. match:start, queue:join onayından ÖNCE gelebilir
+// (kuyruğa son giren oyuncuda eşleşme anında kurulur); bu yüzden onay geldiğinde oyunda isek ekran asla açılmaz.
 async function queue() {
-  try { await net.emit('queue:join', { mode: S.mode, bid: S.user.selectedBrawler }); } catch (e) { return toast(e.message, 'err'); }
-  const t0 = Date.now(); $('#mm-overlay').classList.remove('hidden'); $('#mm-title').textContent = C.MODES[S.mode].icon + ' ' + C.MODES[S.mode].name + ' - rakipler aranıyor…'; $('#mm-info').textContent = 'Kuyrukta bekleniyor';
+  if (S.inGame || S.session) return toast('Zaten bir maçtasın.', 'warn');
+  const seq = ++mmSeq, t0 = Date.now();
+  let res;
+  try { res = await net.emit('queue:join', { mode: S.mode, bid: S.user.selectedBrawler }); } catch (e) { return toast(e.message, 'err'); }
+  if (seq !== mmSeq || S.inGame || S.session || (res && res.matched)) return;   // maç zaten başladı / iptal edildi
+  $('#mm-overlay').classList.remove('hidden'); $('#mm-title').textContent = C.MODES[S.mode].icon + ' ' + C.MODES[S.mode].name + ' - rakipler aranıyor…'; $('#mm-info').textContent = 'Kuyrukta bekleniyor';
   clearInterval(mmTimer); mmTimer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $('#mm-time').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 500);
 }
-function closeMM() { $('#mm-overlay').classList.add('hidden'); clearInterval(mmTimer); }
+function closeMM() { mmSeq++; $('#mm-overlay').classList.add('hidden'); clearInterval(mmTimer); mmTimer = null; }
 $('#btn-mm-cancel').onclick = async () => { try { await net.emit('queue:leave'); } catch (e) {} closeMM(); };
-net.on('queue:status', d => { $('#mm-info').textContent = `Kuyruktaki oyuncu: ${d.inQueue} · Gereken: ${d.need} (${d.waited >= 15 ? 'yeterli oyuncu yoksa eldekilerle başlar' : 'dengeli eşleşme aranıyor'})`; });
+net.on('queue:status', d => { if (S.inGame || $('#mm-overlay').classList.contains('hidden')) return; $('#mm-info').textContent = `Kuyruktaki oyuncu: ${d.inQueue} · Gereken: ${d.need} (${d.waited >= 15 ? 'yeterli oyuncu yoksa eldekilerle başlar' : 'dengeli eşleşme aranıyor'})`; });
 net.on('queue:error', d => { closeMM(); toast(d.error, 'err'); });
 
 // ---------------------------------------------------------------- maç
@@ -78,6 +88,16 @@ function startGame(info) {
   $('#spec-bar').classList.toggle('hidden', !info.spectator); $('#btn-leave-game').classList.toggle('hidden', !!info.spectator);
   S.session = new GameSession({ info, canvas: $('#game-canvas') }); S.session.start();
   if (info.resume) toast('Maça geri döndün!', 'ok');
+  else if (!info.spectator && !info.practice && info.players && info.players.length > 1) showVs(info);
+}
+/** Maç yükleme ekranı: savaş kartlarıyla takımlar (kısa, dokunarak geçilebilir). */
+function showVs(info) {
+  const mk = t => info.players.filter(p => p.team === t).map(p => battleCardHTML({ name: p.name, avatar: p.avatar, bid: p.bid, level: p.level, trophies: p.trophies, style: p.style })).join('');
+  const el = document.createElement('div'); el.className = 'vs-screen';
+  el.innerHTML = `<div class="vs-t" style="color:#4cb0ff">${C.MODES[info.mode].icon} ${esc(C.MODES[info.mode].name)}</div><div class="vs-teams"><div class="vs-col">${mk('A')}</div><div class="vs-mid">VS</div><div class="vs-col b">${mk('B')}</div></div>`;
+  document.body.appendChild(el); sfx('reveal');
+  const done = () => { el.style.transition = 'opacity .3s'; el.style.opacity = 0; setTimeout(() => el.remove(), 320); };
+  el.onclick = done; setTimeout(done, 2400);
 }
 function endSession() { if (S.session) { S.session.stop(); S.session = null; } S.inGame = false; }
 net.on('match:start', info => { if (S.session && S.session.info.matchId === info.matchId) return; startGame(info); });
@@ -103,6 +123,8 @@ net.on('match:result', r => {
       <div class="card" style="min-width:min(92vw,460px)"><table><tr><th>Oyuncu</th><th>Karakter</th><th>☠</th><th>💥</th><th>⚽</th></tr>${r.players.map(p => `<tr style="color:${p.team === 'A' ? '#8fc9ff' : '#ff9bb0'}"><td><b>${esc(p.name)}</b> ${p.result === 'win' ? '🏆' : ''}</td><td>${esc(CH.byId[p.bid].name)}</td><td>${p.kills}</td><td>${num(p.damage)}</td><td>${p.goals}</td></tr>`).join('')}</table></div>
       <button class="btn btn-play btn-big" id="res-ok">DEVAM</button>`;
     (m.quests || []).forEach(q => toast('Görev tamamlandı: ' + q.desc, 'ok', 4500));
+    if (m.pass && m.pass.xp) { const el = document.createElement('div'); el.className = 'chip'; el.style.cssText = 'font-size:16px;margin:6px'; el.innerHTML = `🌟 Geçiş +${m.pass.xp} XP${m.pass.tierUp ? ` · <b>${m.pass.tierUp} kademe atladın! (Kademe ${m.pass.tier})</b>` : ''}`; $('#result-body').insertBefore(el, $('#res-ok')); }
+    const cqs = m.cquests || []; if (cqs.length) { sfx('claim'); cqs.forEach(q => toast('Karakter görevi tamamlandı: ' + q.desc, 'ok', 5000)); setTimeout(() => showRewards(cqs.flatMap(q => q.rewards), { title: 'KARAKTER GÖREVİ TAMAMLANDI!' }), 600); }
     $('#res-ok').onclick = () => { refreshUser().catch(() => {}); home(); };
   }, 1800);
 });

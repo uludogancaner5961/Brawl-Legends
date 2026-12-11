@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { S } from '../state.js';
 import { net } from '../socket.js';
-import { modal, esc, avatarHTML, num, toast } from './common.js';
+import { modal, esc, avatarHTML, num, toast, nameHTML } from './common.js';
 import { openProfile } from './profile.js';
 const ROLE = { leader: 'Lider', coleader: 'Yardımcı Lider', elder: 'Kıdemli', member: 'Üye' };
 const RANK = { member: 0, elder: 1, coleader: 2, leader: 3 };
@@ -13,7 +13,7 @@ export function openFriends(onRoom) {
     let d; try { d = await api('/friends'); } catch (e) { m.body.textContent = e.message; return; }
     const tabs = `<div class="tabs"><button class="tab ${tab === 'list' ? 'active' : ''}" data-t="list">Arkadaşlar (${d.friends.length})</button><button class="tab ${tab === 'req' ? 'active' : ''}" data-t="req">İstekler (${d.incoming.length})</button><button class="tab ${tab === 'add' ? 'active' : ''}" data-t="add">Ekle</button></div>`;
     let body = '';
-    if (tab === 'list') body = (d.friends.length ? d.friends.map(f => `<div class="friend-row">${avatarHTML(f.avatar)}<div class="grow"><span class="online ${f.online ? 'on' : ''}"></span><b>${esc(f.username)}</b><br><small class="muted">🏆 ${num(f.trophies)} · Sv ${f.level} · ${f.inMatch ? 'Maçta' : f.online ? 'Çevrimiçi' : 'Çevrimdışı'}</small></div>
+    if (tab === 'list') body = (d.friends.length ? d.friends.map(f => `<div class="friend-row">${avatarHTML(f.avatar)}<div class="grow"><span class="online ${f.online ? 'on' : ''}"></span><b>${nameHTML(f.username, f.style)}</b><br><small class="muted">🏆 ${num(f.trophies)} · Sv ${f.level} · ${f.inMatch ? 'Maçta' : f.online ? 'Çevrimiçi' : 'Çevrimdışı'}</small></div>
         <button class="btn btn-sm btn-blue" data-prof="${esc(f.username)}">Profil</button><button class="btn btn-sm btn-green" data-inv="${f.id}" ${f.online && !f.inMatch ? '' : 'disabled'}>Takıma Davet</button><button class="btn btn-sm btn-red" data-rm="${f.fid}">Sil</button></div>`).join('') : '<p class="muted">Henüz arkadaşın yok. "Ekle" sekmesinden kullanıcı adıyla ekleyebilirsin.</p>') + '<button class="btn btn-play" id="mkroom" style="margin-top:8px">👥 Takım Kur (Oda Oluştur)</button>';
     if (tab === 'req') body = (d.incoming.length ? d.incoming.map(f => `<div class="friend-row">${avatarHTML(f.avatar)}<b class="grow">${esc(f.username)}</b><button class="btn btn-sm btn-green" data-acc="${f.fid}">Kabul</button><button class="btn btn-sm btn-red" data-rej="${f.fid}">Reddet</button></div>`).join('') : '<p class="muted">Gelen istek yok.</p>') + (d.outgoing.length ? '<h3 class="sec">Gönderilenler</h3>' + d.outgoing.map(f => `<div class="friend-row">${avatarHTML(f.avatar)}<b class="grow">${esc(f.username)}</b><small class="muted">Bekliyor</small></div>`).join('') : '');
     if (tab === 'add') body = `<div class="row"><input id="fq" class="grow" placeholder="Kullanıcı adı ara…"><button class="btn btn-green" id="fadd">İstek Gönder</button></div><div id="fres" style="margin-top:8px"></div>`;

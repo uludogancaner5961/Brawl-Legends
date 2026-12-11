@@ -11,7 +11,7 @@ export const net = {
       sock.on('connect', () => { if (first) { first = false; resolve(); } emitLocal('connected'); });
       sock.on('disconnect', r => emitLocal('disconnected', r));
       sock.on('connect_error', e => { if (first && (e.message === 'auth' || e.message === 'banned')) { first = false; reject(e); } emitLocal('connect_error', e); });
-      for (const evt of ['ready', 'kicked', 'banned', 'announcement', 'notify', 'invite', 'queue:status', 'queue:error', 'match:start', 'match:result', 'match:aborted', 'room:update', 'room:closed', 'spectate:start', 'spectate:end', 'g:s'])
+      for (const evt of ['ready', 'kicked', 'banned', 'announcement', 'notify', 'invite', 'queue:status', 'queue:error', 'match:start', 'match:result', 'match:aborted', 'room:update', 'room:closed', 'spectate:start', 'spectate:end', 'g:s', 'clan:msg', 'clan:del', 'clan:react', 'clan:pin', 'clan:announce'])
         sock.on(evt, d => emitLocal(evt, d));
       setInterval(() => { if (sock && sock.connected) { const t = performance.now(); sock.volatile.emit('g:ping', t, () => { net.rtt = net.rtt * 0.7 + (performance.now() - t) * 0.3; }); } }, 1500);
     });

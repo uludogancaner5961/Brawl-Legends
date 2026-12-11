@@ -58,12 +58,12 @@ class Match {
       const sp = this.map.spawns[team];
       const spawn = sp[slot[team]++ % sp.length];
       this.players.push({
-        id: i, uid: String(pl.uid), name: pl.name, team, bid: ch.id, level: pl.level || 1, skin: pl.skin || null, avatar: pl.avatar || null,
+        id: i, uid: String(pl.uid), name: pl.name, team, bid: ch.id, level: pl.level || 1, skin: pl.skin || null, avatar: pl.avatar || null, style: pl.style || null, trophies: pl.trophies || 0,
         spawn, x: spawn.x, y: spawn.y, hp: st.hp, maxHp: st.hp, dmgMul: st.dmgMul, speed: ch.speed,
         aim: team === 'A' ? 0 : Math.PI, alive: true, respawnAt: 0, input: { mx: 0, my: 0, aim: team === 'A' ? 0 : Math.PI, dist: 300, fire: false },
         seq: 0, atkReadyAt: 0, sup: 0, lastDamaged: -9999, slowUntil: 0, slowF: 0, stunUntil: 0, shieldUntil: 0, shieldReduce: 0,
         stealthUntil: 0, spawnShieldUntil: 0, revealUntil: 0, hasteUntil: 0, hasteMul: 1, rageUntil: 0, rageMul: 1, gems: 0, hasBall: false, connected: true, left: false, dash: null, discAt: 0,
-        stats: { kills: 0, deaths: 0, damage: 0, heal: 0, goals: 0, gems: 0 }
+        stats: { kills: 0, deaths: 0, damage: 0, heal: 0, goals: 0, gems: 0, supers: 0, assists: 0 }, dmgBy: {}
       });
     });
     this.teamBy = { A: this.players.filter(p => p.team === 'A'), B: this.players.filter(p => p.team === 'B') };
@@ -75,8 +75,8 @@ class Match {
   emit(ev) { this.events.push(ev); }
   startInfo() {
     return {
-      matchId: this.id, mode: this.modeId, mapId: this.map.id, customMap: this.map.custom ? { id: this.map.id, name: this.map.name, kind: this.map.kind, theme: this.map.theme, mirror: this.map.mirror, rows: this.map.rows } : undefined, practice: this.practice, ranked: this.ranked,
-      players: this.players.map(p => ({ i: p.id, name: p.name, team: p.team, bid: p.bid, level: p.level, skin: p.skin, avatar: p.avatar, maxHp: p.maxHp }))
+      matchId: this.id, practice: this.practice, mode: this.modeId, mapId: this.map.id, customMap: this.map.custom ? { id: this.map.id, name: this.map.name, kind: this.map.kind, theme: this.map.theme, mirror: this.map.mirror, rows: this.map.rows } : undefined, practice: this.practice, ranked: this.ranked,
+      players: this.players.map(p => ({ i: p.id, name: p.name, team: p.team, bid: p.bid, level: p.level, skin: p.skin, avatar: p.avatar, style: p.style, trophies: p.trophies, maxHp: p.maxHp }))
     };
   }
   playerByUid(uid) { return this.players.find(p => p.uid === String(uid)); }
@@ -132,6 +132,7 @@ class Match {
     a = Math.round(a);
     if (a <= 0) return false;
     target.hp -= a; target.lastDamaged = this.time;
+    if (src && src !== target && src.team !== target.team) target.dmgBy[src.id] = this.time;
     if (src) { src.stats.damage += a; src.sup = Math.min(100, src.sup + a * C.SUPER_PER_DAMAGE); }
     if (this.time < target.stealthUntil) target.stealthUntil = 0;
     this.emit({ e: 'dmg', id: target.id, n: a, x: r1(target.x), y: r1(target.y - 18) });
@@ -149,7 +150,11 @@ class Match {
   }
   kill(v, k) {
     v.alive = false; v.stats.deaths++; v.dash = null;
-    if (k && k !== v && k.team !== v.team) k.stats.kills++;
+    if (k && k !== v && k.team !== v.team) {
+      k.stats.kills++;
+      for (const id in v.dmgBy) { const o = this.players[+id]; if (o && o !== k && o.team === k.team && this.time - v.dmgBy[id] <= 6000) o.stats.assists++; }
+    }
+    v.dmgBy = {};
     this.dropCarried(v);
     if (this.mode.respawns) v.respawnAt = this.time + C.RESPAWN_MS;
     this.emit({ e: 'kill', v: v.id, k: k ? k.id : -1, x: r1(v.x), y: r1(v.y) });
@@ -260,7 +265,7 @@ class Match {
   useSuper(p) {
     if (p.sup < 100) return false;
     const ch = CH.byId[p.bid], s = ch.super, aim = p.input.aim;
-    p.sup = 0; p.revealUntil = this.time + 900;
+    p.sup = 0; p.revealUntil = this.time + 900; p.stats.supers++;
     this.emit({ e: 'super', id: p.id, t: s.type, x: r1(p.x), y: r1(p.y), a: r1(aim * 100) / 100, r: s.radius || 0, c: p.bid });
     switch (s.type) {
       case 'dash': {
@@ -438,7 +443,7 @@ class Match {
       winner, reason, score, duration: Math.round(this.time / 1000),
       players: this.players.map(p => ({
         i: p.id, uid: p.uid, name: p.name, team: p.team, bid: p.bid, left: p.left,
-        kills: p.stats.kills, deaths: p.stats.deaths, damage: Math.round(p.stats.damage), heal: Math.round(p.stats.heal), goals: p.stats.goals, gems: p.stats.gems,
+        kills: p.stats.kills, deaths: p.stats.deaths, damage: Math.round(p.stats.damage), heal: Math.round(p.stats.heal), goals: p.stats.goals, gems: p.stats.gems, supers: p.stats.supers, assists: p.stats.assists, survived: p.alive,
         result: winner === 'draw' ? 'draw' : (p.left ? 'loss' : (p.team === winner ? 'win' : 'loss'))
       }))
     };

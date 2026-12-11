@@ -1,6 +1,6 @@
 /* İstemci oyun oturumu: snapshot arabelleği, enterpolasyon, tahmin (prediction), çizim, HUD. */
 import { net } from '../socket.js';
-import { settings, sfx } from '../audio.js';
+import { settings, sfx, sfxAttack, sfxSuper } from '../audio.js';
 import { drawBrawler, shade } from './player.js';
 import { buildMapLayer, drawWaterShimmer, bushSprite, drawShadow, drawBall, drawGem, drawProjectile, drawBar, bannerText, themeOf } from './renderer.js';
 import { fx, updateFx, drawFx, shake, clearFx } from './effects.js';
@@ -11,6 +11,14 @@ const INTERP = 100;
 const TEAM_COL = { A: '#4cb0ff', B: '#ff6d86' };
 const lerp = (a, b, k) => a + (b - a) * k;
 const lerpAng = (a, b, k) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * k; };
+
+/** RGB isim efekti (tuval): yumuşak renk geçişi; Plus daha hızlı/parlak. Düşük kalitede sabit renk. */
+function rgbFill(ctx, fx, cx, w, nowMs) {
+  const plus = fx === 'fx:rgb_plus', sp = plus ? 0.18 : 0.07, base = (nowMs * sp) % 360, wd = Math.max(30, w);
+  const g = ctx.createLinearGradient(cx - wd / 2, 0, cx + wd / 2, 0);
+  for (let i = 0; i <= 4; i++) g.addColorStop(i / 4, `hsl(${(base + i * 70) % 360},${plus ? 100 : 90}%,${plus ? 68 : 62}%)`);
+  return g;
+}
 
 export class GameSession {
   constructor({ info, canvas, onLeave }) {
@@ -46,7 +54,7 @@ export class GameSession {
     this.controls.detach(); clearFx(); this.buf = []; this.layer = null;
   }
   resize() {
-    const c = this.canvas; this.dpr = settings.quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const c = this.canvas; this.dpr = settings.quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, settings.quality === 'medium' ? 1.5 : 2);
     this.cw = c.clientWidth; this.ch = c.clientHeight; c.width = Math.round(this.cw * this.dpr); c.height = Math.round(this.ch * this.dpr);
     this.vs = this.spectator ? Math.min(this.cw / this.map.pw, this.ch / this.map.ph) * 0.98 : Math.max(this.cw / (T * 17), this.ch / (T * 10.5));
     const want = Math.min(2, Math.max(1, Math.round(this.vs * this.dpr * 2) / 2));
@@ -136,17 +144,17 @@ export class GameSession {
   handleEvent(e, s) {
     const pl = id => this.cur && this.cur.p[id];
     switch (e.e) {
-      case 'shot': { const p = pl(e.id); const b = this.meta[e.id]; if (p) fx.muzzle(p.x, p.y, e.a, b.bid); this.shotAt[e.id] = performance.now(); const at = CH.byId[b.bid].attack; sfx(at.type === 'lob' ? 'lob' : (at.dmg > 700 ? 'shoot2' : 'shoot')); break; }
-      case 'melee': { const p = pl(e.id); if (p) this.slashes.push({ x: p.x, y: p.y, a: e.a, r: e.r, arc: e.arc, t: performance.now(), bid: this.meta[e.id].bid }); this.shotAt[e.id] = performance.now(); sfx('melee'); break; }
+      case 'shot': { const p = pl(e.id); const b = this.meta[e.id]; if (p) fx.muzzle(p.x, p.y, e.a, b.bid); this.shotAt[e.id] = performance.now(); const at = CH.byId[b.bid].attack; sfxAttack(b.bid, CH.byId[b.bid].cls, at.type === 'lob' ? 'lob' : 'shot'); break; }
+      case 'melee': { const p = pl(e.id); if (p) this.slashes.push({ x: p.x, y: p.y, a: e.a, r: e.r, arc: e.arc, t: performance.now(), bid: this.meta[e.id].bid }); this.shotAt[e.id] = performance.now(); sfxAttack(this.meta[e.id].bid, CH.byId[this.meta[e.id].bid].cls, 'melee'); break; }
       case 'dmg': fx.dmg(e.x, e.y, e.n, e.h); this.flash[e.id] = performance.now(); if (e.id === this.me && !e.h) { this.redFlash = Math.min(.45, .15 + e.n / 6000); shake.v = Math.max(shake.v, 4); } break;
       case 'hit': fx.hit(e.x, e.y, e.c, e.h); sfx('hit'); break;
       case 'boom': fx.boom(e.x, e.y, e.r, e.c, e.big, e.h); if (!e.s) sfx('boom'); break;
-      case 'super': fx.superRing(e.x, e.y, Math.max(80, e.r || 0), e.c); sfx('super'); shake.v = Math.max(shake.v, 6); this.banner = { text: '', t0: 0 }; break;
+      case 'super': fx.superRing(e.x, e.y, Math.max(80, e.r || 0), e.c); sfxSuper(e.c, CH.byId[e.c] && CH.byId[e.c].cls); shake.v = Math.max(shake.v, 6); this.banner = { text: '', t0: 0 }; break;
       case 'kill': { fx.skull(e.x, e.y); sfx('kill'); this.feed.push({ k: e.k, v: e.v, t: performance.now() }); if (this.feed.length > 4) this.feed.shift(); break; }
       case 'respawn': fx.respawn(e.x, e.y); if (e.id === this.me) { sfx('respawn'); if (this.pred) { this.pred.x = e.x; this.pred.y = e.y; } } break;
       case 'goal': fx.confetti(e.x, e.y, 90); sfx('goal'); this.banner = { text: 'GOL!', t0: performance.now(), color: e.t === 'A' ? '#4cb0ff' : '#ff6d86', size: 120 }; break;
       case 'gem': fx.gem(e.x, e.y); sfx('gem'); break;
-      case 'gemspawn': fx.boom(e.x, e.y, 30, 'alev', false); break;
+      case 'gemspawn': fx.boom(e.x, e.y, 30, 'alev', false); this.lastGemSpawn = performance.now(); sfx('pickup'); break;
       case 'gemcd': this.banner = { text: 'GERİ SAYIM BAŞLADI!', t0: performance.now(), color: e.t === 'A' ? '#4cb0ff' : '#ff6d86', size: 54 }; sfx('beep'); break;
       case 'kick': fx.hit(e.x, e.y, 'granit'); sfx('kick'); break;
       case 'ballwall': sfx('wall'); break;
@@ -236,6 +244,7 @@ export class GameSession {
       this.lastBall = { x: bx, y: by };
       ents.push({ y: by + (carrierEnt && Math.sin(carrierEnt.a) < 0 ? -30 : 1), k: 'ball', x: bx, y0: by });
     }
+    if (this.info.mode === 'gemgrab' && this.map.gem) this.drawReserve(ctx, this.map.gem.x, this.map.gem.y, t, latest.gp != null ? latest.gp : 29);
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) {
       if (e.k === 'g') drawGem(ctx, e.x, e.y0, t);
@@ -247,7 +256,7 @@ export class GameSession {
     this.drawBushes(ctx, t, ents);
     for (const sl of this.slashes) { const k = (nowMs - sl.t) / 180; if (k >= 1) continue; ctx.save(); ctx.translate(sl.x, sl.y); ctx.globalAlpha = 1 - k; ctx.strokeStyle = CH.byId[sl.bid].colors[1]; ctx.lineWidth = 10 * (1 - k) + 2; ctx.lineCap = 'round'; ctx.beginPath(); const h = sl.arc * Math.PI / 360; ctx.arc(0, 0, sl.r * (.7 + k * .3), sl.a - h, sl.a + h); ctx.stroke(); ctx.restore(); }
     this.slashes = this.slashes.filter(s => nowMs - s.t < 180);
-    drawFx(ctx, 1); drawFx(ctx, 2);
+    drawFx(ctx, 1); this.drawAmbient(ctx, t); drawFx(ctx, 2);
     this.drawBars(ctx, ents);
     // ekran uzayı
     ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -276,7 +285,7 @@ export class GameSession {
       const y = e.y0 - 56 - (m.bid === 'mamut' ? 12 : 0);
       drawBar(ctx, e.x, y, 46, p.hp / m.maxHp, col, 7);
       ctx.font = '900 11px "Trebuchet MS",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#1a0f3a'; ctx.fillStyle = isMe ? '#ffd23f' : '#fff';
-      ctx.strokeText(m.name, e.x, y - 5); ctx.fillText(m.name, e.x, y - 5);
+      ctx.strokeText(m.name, e.x, y - 5); if (m.style && m.style.fx && !isMe) ctx.fillStyle = rgbFill(ctx, m.style.fx, e.x, ctx.measureText(m.name).width, performance.now()); ctx.fillText(m.name, e.x, y - 5);
       if (p.g > 0) { ctx.font = '900 12px sans-serif'; ctx.strokeText('💎' + p.g, e.x + 36, y + 7); ctx.fillStyle = '#ff9be0'; ctx.fillText('💎' + p.g, e.x + 36, y + 7); }
     }
   }
@@ -303,13 +312,65 @@ export class GameSession {
     ctx.restore();
   }
 
+  /** Harita atmosferi: temaya göre süzülen yaprak/kar/kıvılcım/ışık (düşük kalitede kapalı, orta kalitede yarım). */
+  drawAmbient(ctx, t) {
+    const q = settings.quality; if (q === 'low') return;
+    const n = q === 'medium' ? 10 : 22, th = this.map.theme, map = this.map;
+    const kind = { snow: 'snow', lava: 'ember', ruins: 'dust', desert: 'dust', night: 'glow', cyber: 'glow', candy: 'spark' }[th] || 'leaf';
+    const col = { snow: '#fff', ember: '#ff9a3c', dust: '#e9d9b0', glow: '#9fe8ff', spark: '#fff6a8', leaf: '#8fdc6a' }[kind];
+    ctx.save(); ctx.fillStyle = col;
+    for (let i = 0; i < n; i++) {
+      const sp = .018 + (i % 5) * .006, ph = (t * sp + i * .137) % 1;
+      const x = ((i * 7919) % 1000) / 1000 * map.pw + Math.sin(t * .7 + i) * 28, y = kind === 'ember' || kind === 'glow' ? map.ph - ph * map.ph : ph * map.ph;
+      ctx.globalAlpha = (kind === 'glow' ? .35 + .35 * Math.sin(t * 2 + i) : .55) * Math.sin(ph * Math.PI);
+      const r = kind === 'leaf' ? 3.2 : 2 + (i % 3) * .7; ctx.beginPath(); if (kind === 'leaf') ctx.ellipse(x, y, r * 1.5, r, t + i, 0, 6.3); else ctx.arc(x, y, r, 0, 6.3); ctx.fill();
+    }
+    ctx.restore();
+  }
   drawHudWait(ctx) { ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); bannerText(ctx, 'Bağlanıyor…', this.cw / 2, this.ch / 2, 40, '#fff'); }
+  drawReserve(ctx, x, y, t, left) {
+    const pulse = 1 + Math.sin(t * 2.2) * .06, full = left / 29, since = (performance.now() - (this.lastGemSpawn || 0)) / 1000;
+    ctx.save(); ctx.translate(x, y);
+    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 70 * pulse); g.addColorStop(0, 'rgba(120,255,230,' + (.35 * (.3 + full * .7) + (since < .6 ? .35 * (1 - since / .6) : 0)) + ')'); g.addColorStop(1, 'rgba(120,255,230,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 70 * pulse, 0, 6.3); ctx.fill();
+    ctx.fillStyle = '#2a2147'; ctx.beginPath(); ctx.ellipse(0, 10, 34, 15, 0, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = '#5d4b9a'; ctx.lineWidth = 3; ctx.stroke();
+    const n = left > 0 ? 5 : 2;
+    for (let i = 0; i < n; i++) { const a = i / n * 6.28 + .4, h = 16 + (i % 3) * 7, cx = Math.cos(a) * 16, cy = Math.sin(a) * 6; ctx.fillStyle = left > 0 ? (i % 2 ? '#7ff5e0' : '#b69cff') : '#4a4268'; ctx.beginPath(); ctx.moveTo(cx - 5, cy + 4); ctx.lineTo(cx, cy - h); ctx.lineTo(cx + 5, cy + 4); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+  }
+  drawGemBars(ctx, s, nowMs, top) {
+    const cw = this.cw, mid = cw / 2, sc = s.sc, narrow = cw < 640, w = Math.min(narrow ? cw / 2 - 62 : 230, 230), h = narrow ? 34 : 42, goal = this.mode.gemsToWin;
+    this.gbPop = this.gbPop || { A: 0, B: 0, a: -1, b: -1 };
+    if (this.gbPop.a !== sc.A) { if (this.gbPop.a >= 0 && sc.A > this.gbPop.a) this.gbPop.A = nowMs; this.gbPop.a = sc.A; }
+    if (this.gbPop.b !== sc.B) { if (this.gbPop.b >= 0 && sc.B > this.gbPop.b) this.gbPop.B = nowMs; this.gbPop.b = sc.B; }
+    const draw = (x, team, col, val, popT, lead) => {
+      const k = Math.min(1, (nowMs - popT) / 350), sz = 1 + (popT ? .25 * (1 - k) : 0);
+      ctx.save(); if (lead) { ctx.shadowColor = col; ctx.shadowBlur = 14 + Math.sin(nowMs / 150) * 5; }
+      ctx.fillStyle = 'rgba(10,5,35,.82)'; ctx.beginPath(); ctx.roundRect(x, top, w, h, 12); ctx.fill(); ctx.restore();
+      ctx.fillStyle = col; ctx.globalAlpha = .85; ctx.beginPath(); ctx.roundRect(x + 3, top + h - 9, Math.max(6, (w - 6) * Math.min(1, val / goal)), 6, 3); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, top, w, h, 12); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.font = '900 ' + Math.round(22 * sz) + 'px "Trebuchet MS",sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#1a0f3a';
+      const t = '💎 ' + val; ctx.strokeText(t, x + w / 2, top + h - 13); ctx.fillStyle = '#fff'; ctx.fillText(t, x + w / 2, top + h - 13);
+    };
+    const mine = this.myTeam === 'A';
+    draw(mid - 56 - w, 'A', '#4cb0ff', sc.A, this.gbPop.A, sc.A > sc.B); draw(mid + 56, 'B', '#ff6d86', sc.B, this.gbPop.B, sc.B > sc.A);
+    if (s.cd) {
+      const sec = Math.ceil(s.cd.l / 1000), col = s.cd.t ? '#ff6d86' : '#4cb0ff', urgent = sec <= 5;
+      if (this.lastCdSec !== sec) { this.lastCdSec = sec; sfx(urgent ? 'cdwarn' : (sec % 5 === 0 ? 'cdtick' : null)); }
+      const bw = Math.min(260, cw - 20), by = top + h + 16, k = s.cd.l / (this.mode.countdown * 1000);
+      ctx.fillStyle = 'rgba(10,5,35,.85)'; ctx.beginPath(); ctx.roundRect(mid - bw / 2, by, bw, 34, 10); ctx.fill();
+      ctx.fillStyle = urgent && Math.floor(nowMs / 250) % 2 ? '#ffd23f' : col; ctx.beginPath(); ctx.roundRect(mid - bw / 2 + 2, by + 2, Math.max(4, (bw - 4) * k), 30, 8); ctx.fill();
+      ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 16px sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#1a0f3a';
+      const tx = (s.cd.t ? 'KIRMIZI' : 'MAVİ') + ' KAZANIYOR · ' + sec + ' sn'; ctx.strokeText(tx, mid, by + 23); ctx.fillText(tx, mid, by + 23);
+    } else this.lastCdSec = null;
+  }
   drawHud(ctx, nowMs, ball, ents) {
     const s = this.latest.s, cw = this.cw, ch = this.ch, mode = this.info.mode;
     const sc = s.sc, mid = cw / 2, top = 8;
     const box = (x, w, col, txt, sub) => { ctx.fillStyle = 'rgba(10,5,35,.78)'; ctx.beginPath(); ctx.roundRect(x, top, w, 38, 10); ctx.fill(); ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x, top, w, 6, [10, 10, 0, 0]); ctx.fill(); ctx.font = '900 24px "Trebuchet MS",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#1a0f3a'; ctx.strokeText(txt, x + w / 2, top + 31); ctx.fillStyle = '#fff'; ctx.fillText(txt, x + w / 2, top + 31); };
     const icon = mode === 'gemgrab' ? '💎 ' : mode === 'brawlball' ? '⚽ ' : mode === 'teambattle' ? '☠ ' : '🏆 ';
-    box(mid - 140, 80, '#4cb0ff', icon + sc.A); box(mid + 60, 80, '#ff6d86', icon + sc.B);
+    if (mode === 'gemgrab') this.drawGemBars(ctx, s, nowMs, top); else { box(mid - 140, 80, '#4cb0ff', icon + sc.A); box(mid + 60, 80, '#ff6d86', icon + sc.B); }
     // süre
     let tm = '';
     if (s.tl >= 0) { const sec = Math.ceil(s.tl / 1000); tm = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
@@ -319,10 +380,10 @@ export class GameSession {
     ctx.font = '800 11px sans-serif'; ctx.fillStyle = '#c9bdf5';
     let sub = this.mode.name; if (mode === 'brawlball' && s.ot) sub = 'ALTIN GOL!'; if ((mode === 'duel' || mode === 'duosurvival') && s.rn) sub = 'TUR ' + s.rn;
     ctx.fillText(sub, mid, top + 52);
-    if (s.cd) { const w = 220, k = s.cd.l / (this.mode.countdown * 1000); ctx.fillStyle = 'rgba(10,5,35,.8)'; ctx.beginPath(); ctx.roundRect(mid - w / 2, top + 58, w, 22, 8); ctx.fill(); ctx.fillStyle = s.cd.t ? '#ff6d86' : '#4cb0ff'; ctx.beginPath(); ctx.roundRect(mid - w / 2 + 2, top + 60, Math.max(4, (w - 4) * k), 18, 6); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 13px sans-serif'; ctx.fillText('ZAFERE ' + Math.ceil(s.cd.l / 1000) + ' sn', mid, top + 74); }
+    if (s.cd && mode !== 'gemgrab') { const w = 220, k = s.cd.l / (this.mode.countdown * 1000); ctx.fillStyle = 'rgba(10,5,35,.8)'; ctx.beginPath(); ctx.roundRect(mid - w / 2, top + 58, w, 22, 8); ctx.fill(); ctx.fillStyle = s.cd.t ? '#ff6d86' : '#4cb0ff'; ctx.beginPath(); ctx.roundRect(mid - w / 2 + 2, top + 60, Math.max(4, (w - 4) * k), 18, 6); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 13px sans-serif'; ctx.fillText('ZAFERE ' + Math.ceil(s.cd.l / 1000) + ' sn', mid, top + 74); }
     // takım paneli
     let y = 54; ctx.textAlign = 'left';
-    for (const id in this.meta) { const m = this.meta[id]; if (m.team !== this.myTeam || +id === this.me) continue; const p = s.p.find(q => q.i === +id); ctx.fillStyle = 'rgba(10,5,35,.7)'; ctx.beginPath(); ctx.roundRect(8, y, 120, 26, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '800 11px sans-serif'; ctx.fillText(m.name.slice(0, 12) + (p && !p.al ? ' 💀' : ''), 14, y + 11); drawBar(ctx, 70, y + 15, 108, p ? p.hp / m.maxHp : 0, '#4cb0ff', 6); y += 30; }
+    for (const id in this.meta) { const m = this.meta[id]; if (m.team !== this.myTeam || +id === this.me) continue; const p = s.p.find(q => q.i === +id); ctx.fillStyle = 'rgba(10,5,35,.7)'; ctx.beginPath(); ctx.roundRect(8, y, 120, 26, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '800 11px sans-serif'; if (m.style && m.style.fx) ctx.fillStyle = rgbFill(ctx, m.style.fx, 14 + 30, 60, nowMs); ctx.fillText(m.name.slice(0, 12) + (p && !p.al ? ' 💀' : ''), 14, y + 11); drawBar(ctx, 70, y + 15, 108, p ? p.hp / m.maxHp : 0, '#4cb0ff', 6); y += 30; }
     // öldürme akışı
     this.feed = this.feed.filter(f => nowMs - f.t < 4500); let fy = 54; ctx.textAlign = 'right';
     for (const f of this.feed) { const k = this.meta[f.k], v = this.meta[f.v]; const txt = (k ? k.name : '—') + '  ⚔  ' + (v ? v.name : '?'); ctx.font = '800 12px sans-serif'; ctx.fillStyle = 'rgba(10,5,35,.75)'; const w = ctx.measureText(txt).width + 16; ctx.beginPath(); ctx.roundRect(cw - 10 - w, fy, w, 22, 8); ctx.fill(); ctx.fillStyle = k && v && k.team === this.myTeam ? '#7dffb0' : '#ff8da1'; ctx.fillText(txt, cw - 18, fy + 15); fy += 26; }

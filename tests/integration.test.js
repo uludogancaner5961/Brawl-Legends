@@ -72,7 +72,7 @@ T('Veritabanı (SQLite) bağlantı testi: sağlık ucu db=true, karakter katalo�
 
 T('kayıt testi: doğrulama, çiftleri engelleme, şifre bcrypt ile saklanır', async () => {
   const a = await reg('kayit');
-  assert.equal(a.user.gold, C.START.gold); assert.equal(a.user.brawlers.length, 4);
+  assert.equal(a.user.gold, C.START.gold + C.GIFT2.gold); assert.equal(a.user.brawlers.length, 4);
   const doc = await User.findById(a.id); assert.match(doc.passwordHash, /^\$2[aby]\$/); assert.notEqual(doc.passwordHash, 'secret12');
   assert.equal((await http('/auth/register', { username: a.name.toUpperCase(), email: 'x' + a.name + '@t.com', password: 'secret12' })).status, 409);
   assert.equal((await http('/auth/register', { username: 'ab', email: 'a@b.com', password: 'secret12' })).status, 400);
@@ -125,6 +125,8 @@ T('1v1 Düello: eşleştirme, sunucu hareketi, hasar, kupa kaydı (SQLite)', asy
   const winner = res.find(r => r.mine.result === 'win'), loser = res.find(r => r.mine.result === 'loss');
   assert.ok(winner && loser); assert.equal(winner.mine.trophyDelta, 8); assert.equal(loser.mine.trophyDelta, 0);
   const wDoc = await User.findOne({ _id: us[res.indexOf(winner)].id });
+  assert.ok(winner.mine.pass && winner.mine.pass.xp >= 45 + 16, 'kazanan Geçiş XP aldı'); assert.ok(loser.mine.pass.xp >= 25 && loser.mine.pass.xp < winner.mine.pass.xp);
+  assert.equal((await User.findById(us[res.indexOf(winner)].id)).pass.xp, winner.mine.pass.xp);
   assert.equal(wDoc.trophies, 8); assert.equal(wDoc.wins, 1); assert.equal(wDoc.brawler('nisan').trophies, 8); assert.ok(wDoc.xp > 0 && wDoc.gold > C.START.gold);
   assert.equal(await require('../server/models/Match').countDocuments({ mode: 'duel', winner: { $in: ['A', 'B'] } }) >= 1, true);
   cleanup(ss);
@@ -251,7 +253,7 @@ T('klan sistemi: kur, davet, katıl, terfi, yetki kontrolü, ayrıl', async () =
 
 T('mağaza & kutu & geliştirme: sunucu doğrulaması (fiyat istemciden alınmaz)', async () => {
   const a = await reg('shop'); const g0 = a.user.gems;
-  assert.equal(g0, C.START.gems + C.WELCOME_GEMS);
+  assert.equal(g0, C.START.gems + C.WELCOME_GEMS + C.GIFT3.gems);
   assert.equal((await http('/economy/shop/buy', { sku: 'gold_1', price: { gems: 0 } }, a.token)).body.user.gems, g0 - 10, 'istemci fiyatı yok sayılır');
   assert.equal((await http('/economy/shop/buy', { sku: 'bedava' }, a.token)).status, 400);
   assert.equal((await http('/economy/shop/daily-gift', {}, a.token)).status, 200); assert.equal((await http('/economy/shop/daily-gift', {}, a.token)).status, 400, 'günde bir kez');
@@ -262,12 +264,193 @@ T('mağaza & kutu & geliştirme: sunucu doğrulaması (fiyat istemciden alınmaz
   assert.equal((await http('/economy/quests', null, a.token)).body.quests.length, 6);
 });
 
+T('3. hediye (2000 elmas): yeni hesaba bir kez, eski hesaba göç ile bir kez, onay elmas eklemez', async () => {
+  const a = await reg('g3'); assert.equal(a.user.gift3.granted, true); assert.equal(a.user.gift3.seen, false); assert.equal(a.user.gems, C.START.gems + 1000 + 2000);
+  const ack = await http('/economy/gift3/ack', {}, a.token); assert.equal(ack.body.user.gift3.seen, true); assert.equal(ack.body.user.gems, C.START.gems + 3000);
+  const M = require('../server/migrations'); assert.equal((await M.migrateUser(a.id)).gift3, false);
+  const old = await reg('g3old'); const d = await User.findById(old.id); d.gift3 = undefined; d.gems = 7; await d.save();
+  assert.equal((await M.migrateUser(old.id)).gift3, true); assert.equal((await M.migrateUser(old.id)).gift3, false); assert.equal((await User.findById(old.id)).gems, 2007);
+});
+T('2. hediye: yeni hesaba bir kez, eski hesaba göç ile bir kez, tekrar verilmez', async () => {
+  const a = await reg('g2'); assert.equal(a.user.gift2.granted, true); assert.equal(a.user.gift2.seen, false);
+  assert.equal(a.user.gold, C.START.gold + 10000); assert.equal(a.user.power, C.START.power + 15000);
+  const ack = await http('/economy/gift2/ack', {}, a.token); assert.equal(ack.body.user.gift2.seen, true); assert.equal(ack.body.user.gold, C.START.gold + 10000, 'onay altın eklemez');
+  assert.equal((await require('../server/migrations').migrateUser(a.id)).gift2, false);
+  // eski hesap: gift2 yok → göç bir kez verir, ilk hediye (elmas) ve diğer veriler korunur
+  const old = await reg('g2old'); const d = await User.findById(old.id); d.gift2 = undefined; d.gold = 123; d.power = 7; const gems0 = d.gems; await d.save();
+  const r1 = await require('../server/migrations').migrateUser(old.id); assert.equal(r1.gift2, true);
+  const r2 = await require('../server/migrations').migrateUser(old.id); assert.equal(r2.gift2, false);
+  const d2 = await User.findById(old.id); assert.equal(d2.gold, 10123); assert.equal(d2.power, 15007); assert.equal(d2.gems, gems0);
+});
+T('mağaza: 2 saatlik teklifler, sunucu doğrulamalı satın alma, tek seferlik, dilim yenilenmesi, ücretsiz ödüller', async () => {
+  const a = await reg('slot'); const sh = await http('/economy/shop', null, a.token); const slot = sh.body.slot;
+  assert.ok(slot.offers.length >= 5); for (const k of ['mega', 'gold', 'power', 'special']) assert.ok(slot.offers.some(o => o.section === k), k);
+  assert.ok(slot.offers.every(o => o.discount >= 0 && o.listPrice && o.price)); assert.ok(slot.endsAt > Date.now() && slot.endsAt - Date.now() <= 2 * 3600 * 1000);
+  const again = (await http('/economy/shop', null, a.token)).body.slot; assert.deepEqual(again.offers.map(o => o.sku), slot.offers.map(o => o.sku), 'aynı dilimde aynı teklifler');
+  const g = slot.offers.find(o => o.section === 'gold'); const u0 = a.user;
+  const bad = await http('/economy/shop/slot-buy', { sku: g.sku, price: { gems: 0 } }, a.token); assert.equal(bad.status, 200, 'istemci fiyatı yok sayılır');
+  assert.equal(bad.body.user.gems, u0.gems - g.price.gems); assert.equal(bad.body.user.gold, u0.gold + g.rewards[0].v);
+  assert.equal((await http('/economy/shop/slot-buy', { sku: g.sku }, a.token)).status, 400, 'ikinci kez alınamaz');
+  assert.equal((await http('/economy/shop/slot-buy', { sku: 's1:gold' }, a.token)).status, 400, 'geçersiz/eski teklif');
+  // yetersiz elmas: hiçbir şey verilmez
+  const poor = await User.findById(a.id); poor.gems = 1; await poor.save();
+  const m = slot.offers.find(o => o.section === 'mega'); const pr = await http('/economy/shop/slot-buy', { sku: m.sku }, a.token); assert.equal(pr.status, 400);
+  assert.equal((await User.findById(a.id)).gems, 1);
+  // 2 saat sonra: yeni dilim, eski sku geçersiz, yeni teklifler satın alınabilir
+  const realNow = Date.now; try { Date.now = () => realNow() + 2 * 3600 * 1000 + 1000;
+    const g2 = await User.findById(a.id); g2.gems = 5000; await g2.save();
+    const s2 = (await http('/economy/shop', null, a.token)).body.slot; assert.notEqual(s2.slot, slot.slot); assert.ok(s2.offers.every(o => !o.bought));
+    assert.equal((await http('/economy/shop/slot-buy', { sku: g.sku }, a.token)).status, 400, 'eski dilimin teklifi geçersiz');
+    assert.equal((await http('/economy/shop/slot-buy', { sku: s2.offers.find(o => o.section === 'gold').sku }, a.token)).status, 200);
+  } finally { Date.now = realNow; }
+  // paralel çift tıklama: yalnızca biri geçer
+  const b = await reg('slot2'); const bs = (await http('/economy/shop', null, b.token)).body.slot.offers.find(o => o.section === 'power');
+  const rs = await Promise.all([1, 2, 3].map(() => http('/economy/shop/slot-buy', { sku: bs.sku }, b.token))); assert.equal(rs.filter(r => r.status === 200).length, 1);
+  // ücretsiz ödül: günde bir kez
+  const f = (await http('/economy/shop', null, b.token)).body.free.items[0]; const c1 = await http('/economy/shop/free-claim', { id: f.id }, b.token); assert.equal(c1.status, 200);
+  assert.equal((await http('/economy/shop/free-claim', { id: f.id }, b.token)).status, 400); assert.equal((await http('/economy/shop/free-claim', { id: 'x' }, b.token)).status, 400);
+});
+
+T('Efsane Geçişi: 30 kademe, satın alma doğrulaması, Plus ilk 5 kademe, ödül bir kez, XP maç sonunda', async () => {
+  const P = require('../shared/pass'); const a = await reg('pass');
+  const v0 = (await http('/economy/shop', null, a.token)).status; assert.equal(v0, 200);
+  let v = (await http('/pass', null, a.token)).body.pass; assert.equal(v.tiers.length, 30); assert.equal(v.level, 0); assert.equal(v.tier, 0);
+  assert.ok(v.tiers.every(t => t.free.length && t.legend.length && t.plus.length), 'her kademede 3 kolda ödül var');
+  assert.equal((await http('/pass/claim', { track: 'free', tier: 1 }, a.token)).status, 400, 'kademeye ulaşmadan alınamaz');
+  assert.equal((await http('/pass/buy', { which: 'plus' }, (await reg('poor')).token)).status, 200, 'başlangıç elması 1000+ → alabilir');
+  // yetersiz elmas
+  const p0 = await User.findById(a.id); p0.gems = 100; await p0.save();
+  assert.equal((await http('/pass/buy', { which: 'legend' }, a.token)).status, 400); assert.equal((await User.findById(a.id)).gems, 100, 'başarısızlıkta elmas düşmez');
+  p0.gems = 1000; await p0.save();
+  const b1 = await http('/pass/buy', { which: 'legend' }, a.token); assert.equal(b1.status, 200); assert.equal(b1.body.user.gems, 1000 - 169);
+  assert.equal((await http('/pass/buy', { which: 'legend' }, a.token)).status, 400, 'ikinci kez alınamaz');
+  const b2 = await http('/pass/buy', { which: 'plus' }, a.token); assert.equal(b2.status, 200); assert.equal(b2.body.user.gems, 1000 - 259, 'Plus: Efsane sahibi yalnızca farkı öder');
+  v = b2.body.pass; assert.equal(v.level, 2); assert.ok(v.tier >= 5, 'Plus: ilk 5 kademe otomatik açık');
+  const c1 = await http('/pass/claim', { track: 'plus', tier: 1 }, a.token); assert.equal(c1.status, 200); assert.ok(c1.body.rewards.length);
+  assert.equal((await http('/pass/claim', { track: 'plus', tier: 1 }, a.token)).status, 400, 'aynı ödül iki kez alınamaz');
+  assert.equal((await http('/pass/claim', { track: 'legend', tier: 6 }, a.token)).status, 400, 'ulaşılmamış kademe');
+  const rs = await Promise.all([1, 2, 3].map(() => http('/pass/claim', { track: 'legend', tier: 5 }, a.token))); assert.equal(rs.filter(r => r.status === 200).length, 1, 'paralel çift alma yok');
+  const all = await http('/pass/claim-all', {}, a.token); assert.equal(all.status, 200);
+  const cos = (await User.findById(a.id)).cosmetics; assert.ok(cos.includes('frame:legend') && cos.includes('frame:plus'));
+  // seçim: sahip olunmayan kozmetik seçilemez
+  assert.equal((await http('/pass/equip', { slot: 'fx', id: 'fx:rgb_plus' }, a.token)).status, 400);
+  const eq = await http('/pass/equip', { slot: 'frame', id: 'frame:legend' }, a.token); assert.equal(eq.body.user.style.frame, 'frame:legend');
+  // sezon değişimi: eski ilerleme arşivlenir, yeni sezon sıfırdan, kozmetikler kalır
+  const PS = require('../server/game/pass'); const u = await User.findById(a.id); const nextTs = P.seasonAt().end + 1000;
+  assert.equal(PS.ensureSeason(u, nextTs), true); assert.equal(u.pass.season, P.seasonAt().n + 1); assert.equal(u.pass.xp, 0); assert.equal(u.pass.level, 0);
+  assert.equal(u.passHistory.length, 1); assert.equal(u.passHistory[0].level, 2); assert.ok(u.cosmetics.includes('frame:plus'));
+  // sezon karakteri Efsane kolunda 20. kademe
+  assert.equal(P.tiers()[19].legend[0].v, 'aurora');
+});
+T('karakter görevleri: gerçek maç istatistiğiyle ilerler, tamamlanınca ödül + yeni görev, pasif görev yok', async () => {
+  const cq = require('../server/game/cquests'); const a = await reg('cq'); const u = await User.findById(a.id);
+  cq.ensure(u); const mine = u.cquests.filter(q => q.cid === 'granit'); assert.equal(mine.length, 3);
+  assert.ok(mine.every(q => !/giriş|gün/i.test(q.desc)));
+  const win = u.cquests.find(q => q.cid === 'granit' && q.tpl === 'win_matches'); const g0 = u.gold;
+  const base = { bid: 'granit', won: true, kills: 0, damage: 0, supers: 0, assists: 0, goals: 0, gems: 0, survived: true, modeId: 'teambattle' };
+  if (win) { for (let i = 0; i < win.target - 1; i++) assert.equal(cq.applyMatch(u, base).filter(d => d.desc === win.desc).length, 0); }
+  const other = cq.applyMatch(u, { ...base, bid: 'alev' }); assert.ok(!other.some(d => d.cid === 'granit'), 'başka karakterin maçı sayılmaz');
+  if (win) { const done = cq.applyMatch(u, base); assert.ok(done.some(d => d.desc === win.desc)); assert.ok(u.gold > g0); }
+  assert.equal(u.cquests.filter(q => q.cid === 'granit').length, 3, 'yeni görev açıldı');
+  if (win) assert.ok(u.cquests.filter(q => q.cid === 'granit' && q.tpl === 'win_matches').every(q => q.target > win.target), 'sonraki görev daha yüksek hedef');
+  const r = await http('/pass/cquests?cid=granit', null, a.token); assert.equal(r.status, 200); assert.equal(r.body.quests.length, 3);
+});
+
+T('klan: amblem, yetkiler, başvuru, duyuru/sabit mesaj, eski klan verisi korunur', async () => {
+  const L = await reg('cl'), M = await reg('cm'), X = await reg('cx'); const nm = 'Kl' + Math.floor(Math.random() * 1e6);
+  const mk = await http('/clans/create', { name: nm, tag: 'T' + Math.floor(Math.random() * 90 + 10), open: false }, L.token); assert.equal(mk.status, 200);
+  assert.equal(mk.body.clan.emblem.shape, 'shield', 'varsayılan amblem'); const cid = mk.body.clan.id;
+  // eski klan (yeni alanlar yok) sorunsuz görüntülenir
+  const Clan = require('../server/models/Clan'); const raw = await Clan.findById(cid); raw.emblem = undefined; raw.week = null; await raw.save();
+  assert.equal((await http('/clans/mine', null, L.token)).body.clan.members.length, 1);
+  // amblem doğrulaması
+  const up = await http('/clans/update', { emblem: { shape: 'hex', symbol: 'wolf', bg: '#ff0000', fg: 'javascript:1', pattern: 'rays', frame: 'glow' }, name: nm + 'x' }, L.token);
+  assert.equal(up.status, 200); assert.equal(up.body.clan.emblem.shape, 'hex'); assert.equal(up.body.clan.emblem.fg, '#ffd23f', 'geçersiz renk reddedilip varsayılana döner'); assert.equal(up.body.clan.emblem.bg, '#ff0000'); assert.equal(up.body.clan.name, nm + 'x');
+  assert.equal((await http('/clans/update', { emblem: { symbol: '<script>' } }, M.token)).status, 400, 'klansız kişi güncelleyemez');
+  // kapalı klan: doğrudan katılım yok, başvuru var
+  assert.equal((await http('/clans/join', { id: cid }, M.token)).status, 403);
+  assert.equal((await http('/clans/apply', { id: cid, message: 'merhaba' }, M.token)).status, 200); assert.equal((await http('/clans/apply', { id: cid }, M.token)).status, 400, 'çift başvuru yok');
+  const mine = (await http('/clans/mine', null, L.token)).body.clan; assert.equal(mine.applications.length, 1);
+  assert.equal((await http('/clans/applications/accept', { userId: M.id }, M.token)).status, 400, 'yetkisiz kabul edemez');
+  assert.equal((await http('/clans/applications/accept', { userId: M.id }, L.token)).status, 200);
+  assert.equal((await http('/clans/mine', null, M.token)).body.clan.members.length, 2);
+  // duyuru yalnızca yardımcı lider+; üye yapamaz
+  assert.equal((await http('/clans/announce', { text: 'Hoş geldiniz' }, M.token)).status, 403);
+  const an = await http('/clans/announce', { text: 'Cuma klan savaşı!' }, L.token); assert.equal(an.body.announcement.text, 'Cuma klan savaşı!');
+  assert.equal((await http('/clans/mine', null, M.token)).body.clan.announcement.text, 'Cuma klan savaşı!');
+});
+T('klan sohbeti: gerçek zamanlı, geçmiş DB\'de, spam sınırı, emoji tepkisi, silme/susturma yetkileri', async () => {
+  const L = await reg('chl'), M = await reg('chm'), N = await reg('chn'); const nm = 'Ch' + Math.floor(Math.random() * 1e6);
+  const cid = (await http('/clans/create', { name: nm, tag: 'C' + Math.floor(Math.random() * 90 + 10), open: true }, L.token)).body.clan.id;
+  await http('/clans/join', { id: cid }, M.token); await http('/clans/join', { id: cid }, N.token);
+  const sl = await client(L.token), sm = await client(M.token), sn = await client(N.token);
+  try {
+    const o = await emit(sl, 'clan:open'); assert.ok(Array.isArray(o.messages)); await emit(sm, 'clan:open');
+    const got = waitEvt(sl, 'clan:msg', m => m.text === 'Selam klan!!');
+    await emit(sm, 'clan:msg', { text: '  Selam   klan!! ' }); const g = await got; assert.equal(g.name, M.name); assert.equal(g.role, 'member'); assert.ok(g.avatar);
+    // spam: hemen ikinci mesaj engellenir
+    await assert.rejects(emit(sm, 'clan:msg', { text: 'ikinci' }), /hızlı|bekle/); await sleep(800);
+    await assert.rejects(emit(sm, 'clan:msg', { text: 'Selam klan!!' }), /tekrar|hızlı/);
+    await assert.rejects(emit(sm, 'clan:msg', { text: '   ' }), /boş|hızlı/); await sleep(800);
+    const q = await emit(sm, 'clan:msg', { quick: 'gg' }); assert.equal(q.message.kind, 'quick'); await sleep(800);
+    await assert.rejects(emit(sm, 'clan:msg', { quick: 'yok' }), /Geçersiz/);
+    const long = await emit(sm, 'clan:msg', { text: 'x'.repeat(500) }); assert.equal(long.message.text.length, 200);
+    // geçmiş veritabanından
+    const h = (await http('/clans/chat', null, L.token)).body; assert.ok(h.messages.length >= 3); assert.ok(h.messages.some(x => x.text === 'Selam klan!!'));
+    // tepki
+    const rid = g.id; const rr = waitEvt(sl, 'clan:react', r => r.id === rid);
+    await emit(sm, 'clan:react', { id: rid, emoji: '🔥' }); assert.deepEqual((await rr).reactions['🔥'], [M.id]); await assert.rejects(emit(sm, 'clan:react', { id: rid, emoji: '💩' }), /kullanılamaz/);
+    await emit(sm, 'clan:react', { id: rid, emoji: '🔥' }); assert.equal((await User.findById(M.id)) && true, true);
+    // klansız oyuncu sohbete giremez/yazamaz
+    const X = await reg('chx'); const sx = await client(X.token); await assert.rejects(emit(sx, 'clan:msg', { text: 'merhaba' }), /klanda değilsin/); await assert.rejects(emit(sx, 'clan:open'), /klanda değilsin/); sx.disconnect();
+    // üye başkasının mesajını silemez; lider siler
+    await assert.rejects(emit(sn, 'clan:del', { id: rid }), /yetkin/);
+    const dd = waitEvt(sm, 'clan:del', d => d.id === rid); await emit(sl, 'clan:del', { id: rid }); await dd;
+    const after = (await http('/clans/chat', null, L.token)).body.messages.find(x => x.id === rid); assert.equal(after.deleted, true); assert.equal(after.text, '');
+    // susturma: üye yapamaz, lider yapar; susturulan yazamaz
+    assert.equal((await http('/clans/chat/mute', { userId: N.id, minutes: 5 }, M.token)).status, 403);
+    assert.equal((await http('/clans/chat/mute', { userId: M.id, minutes: 5 }, L.token)).status, 200); await sleep(800);
+    await assert.rejects(emit(sm, 'clan:msg', { text: 'susturuldum' }), /Susturuldun/);
+    assert.equal((await http('/clans/chat/mute', { userId: M.id, minutes: 0 }, L.token)).status, 200); await sleep(800); await emit(sm, 'clan:msg', { text: 'geri geldim' });
+    // sabitle
+    const last = (await http('/clans/chat', null, L.token)).body.messages.slice(-1)[0]; const pn = await http('/clans/pin', { id: last.id }, L.token); assert.equal(pn.body.pinned.id, last.id);
+    assert.equal((await http('/clans/pin', { id: last.id }, M.token)).status, 403);
+  } finally { cleanup(sl, sm, sn); }
+});
+T('klan etkinlikleri: haftalık görev ilerlemesi, tüm klan ödülü bir kez, katkı puanı, sezon ödülü/arşiv', async () => {
+  const logic = require('../server/game/clanlogic'); const Clan = require('../server/models/Clan');
+  const L = await reg('ql'), M = await reg('qm'); const nm = 'Qu' + Math.floor(Math.random() * 1e6);
+  const cid = (await http('/clans/create', { name: nm, tag: 'Q' + Math.floor(Math.random() * 90 + 10), open: true }, L.token)).body.clan.id; await http('/clans/join', { id: cid }, M.token);
+  let q = (await http('/clans/quests', null, L.token)).body; assert.equal(q.quests.length, 3);
+  const tgt = q.quests[0]; const clan = await Clan.findById(cid);
+  for (let i = 0; i < 3 || (i < 200 && !(await Clan.findById(cid)).week.quests[0].done); i++) await logic.onMatch(cid, i % 2 ? L.id : M.id, { won: true, kills: 10, damage: 99999, goals: 5 });
+  q = (await http('/clans/quests', null, L.token)).body; assert.ok(q.quests[0].done && q.quests[0].progress === tgt.target);
+  assert.ok(q.season.points > 0); const c2 = await Clan.findById(cid); assert.ok(c2.members.every(m => m.points > 0));
+  const g0 = (await User.findById(L.id)).gold + (await User.findById(L.id)).gems;
+  const cl = await http('/clans/quests/claim', { qid: tgt.qid }, L.token); assert.equal(cl.status, 200); assert.ok(cl.body.rewards.length);
+  assert.equal((await http('/clans/quests/claim', { qid: tgt.qid }, L.token)).status, 400, 'aynı görev ödülü iki kez alınamaz');
+  assert.equal((await http('/clans/quests/claim', { qid: tgt.qid }, M.token)).status, 200, 'klanın diğer üyesi de alır');
+  assert.equal((await http('/clans/quests/claim', { qid: 'yok' }, M.token)).status, 400);
+  // sezon geçişi: puan arşivlenir, ödül sırayla verilir
+  const cc = await Clan.findById(cid); cc.season = '2000-01'; await cc.save();   // sezon geçmiş sayılır → bir sonraki erişimde arşivlenir
+  const q2 = (await http('/clans/quests', null, L.token)).body; assert.equal(q2.season.claimable, true); const cc2 = await Clan.findById(cid); assert.ok(cc2.prevSeason.points > 0); assert.equal(cc2.points, 0);
+  const sc = await http('/clans/season/claim', {}, L.token); assert.equal(sc.status, 200); assert.ok(sc.body.rank >= 1); assert.ok(sc.body.rewards.length);
+  assert.equal((await http('/clans/season/claim', {}, L.token)).status, 400, 'sezon ödülü bir kez');
+  const rk = await http('/clans/ranking/top?type=points', null, L.token); assert.equal(rk.status, 200); assert.ok(rk.body.clans.every(c => c.emblem && c.emblem.shape));
+});
+T('klan: aynı klandaki üye oda daveti alabilir (arkadaş olmasa da)', async () => {
+  const L = await reg('ri'), M = await reg('rj'); const cid = (await http('/clans/create', { name: 'Ri' + Math.floor(Math.random() * 1e6), tag: 'R' + Math.floor(Math.random() * 90 + 10), open: true }, L.token)).body.clan.id; await http('/clans/join', { id: cid }, M.token);
+  const sl = await client(L.token), sm = await client(M.token);
+  try { await emit(sl, 'room:create', { mode: 'duel' }); const inv = waitEvt(sm, 'invite'); await emit(sl, 'room:invite', { friendId: M.id }); assert.ok((await inv).code);
+    const X = await reg('rx'); await assert.rejects(emit(sl, 'room:invite', { friendId: X.id }), /klan/); } finally { cleanup(sl, sm); }
+});
+
 T('1000 elmas hoş geldin hediyesi: kayıtta bir kez, bayrak veritabanında, tekrar alınamaz, yeniden girişte tekrarlanmaz', async () => {
-  const a = await reg('gift'); assert.equal(a.user.welcomeGift.granted, true); assert.equal(a.user.welcomeGift.seen, false); assert.equal(a.user.gems, C.START.gems + 1000);
+  const a = await reg('gift'); assert.equal(a.user.welcomeGift.granted, true); assert.equal(a.user.welcomeGift.seen, false); assert.equal(a.user.gems, C.START.gems + 1000 + C.GIFT3.gems);
   let d = await User.findById(a.id); assert.equal(d.welcomeGift.granted, true);
-  const ack = await http('/economy/gift/ack', {}, a.token); assert.equal(ack.body.user.welcomeGift.seen, true); assert.equal(ack.body.user.gems, C.START.gems + 1000, 'onay elmas eklemez');
+  const ack = await http('/economy/gift/ack', {}, a.token); assert.equal(ack.body.user.welcomeGift.seen, true); assert.equal(ack.body.user.gems, C.START.gems + 1000 + C.GIFT3.gems, 'onay elmas eklemez');
   await http('/economy/gift/ack', {}, a.token); await runMigrations(() => {}); const m = await require('../server/migrations').migrateUser(a.id); assert.equal(m.gift, false, 'migrasyon ikinci kez vermez');
-  const l = await http('/auth/login', { login: a.name, password: 'secret12' }); assert.equal(l.body.user.gems, C.START.gems + 1000); assert.equal(l.body.user.welcomeGift.seen, true);
+  const l = await http('/auth/login', { login: a.name, password: 'secret12' }); assert.equal(l.body.user.gems, C.START.gems + 1000 + C.GIFT3.gems); assert.equal(l.body.user.welcomeGift.seen, true);
   assert.equal((await http('/economy/gift/claim', {}, a.token)).status, 404, 'hediye istemciden talep edilemez');
 });
 
@@ -275,11 +458,11 @@ T('eski hesap geçişi: eski hesaplar 1000 elmas alır, parçacık alanı silini
   const a = await reg('legacy'); const gems0 = a.user.gems;
   // eski şemayı taklit et: hediye yok, parçacık var
   const store = require('../server/db').getStore(); const raw = store.collection('users').get(a.id);
-  const old = JSON.parse(JSON.stringify(raw)); old.gems = 20; old.gold = 777; old.welcomeGift = undefined; delete old.welcomeGift; old.shards = { mamut: 30, golge: 10 }; old._id = a.id; old.createdAt = new Date(raw.createdAt); old.updatedAt = new Date(raw.updatedAt); old.lastLogin = new Date(); old.bannedUntil = null;
+  const old = JSON.parse(JSON.stringify(raw)); old.gems = 20; old.gold = 777; old.welcomeGift = undefined; delete old.welcomeGift; delete old.gift3; old.shards = { mamut: 30, golge: 10 }; old._id = a.id; old.createdAt = new Date(raw.createdAt); old.updatedAt = new Date(raw.updatedAt); old.lastLogin = new Date(); old.bannedUntil = null;
   store.collection('users').commit(a.id, old);
   const r = await require('../server/migrations').migrateUser(a.id); assert.equal(r.gift, true); assert.equal(r.shardsRemoved, true);
-  const d = await User.findById(a.id); assert.equal(d.gems, 20 + 1000); assert.equal(d.gold, 777 + 30 * 6 + 10 * 3); assert.equal(d.shards, undefined); assert.equal(d.welcomeGift.granted, true); assert.equal(d.brawlers.length, 4); assert.equal(d.username, a.name);
-  const r2 = await require('../server/migrations').migrateUser(a.id); assert.equal(r2.gift, false); assert.equal((await User.findById(a.id)).gems, 1020);
+  const d = await User.findById(a.id); assert.equal(d.gems, 20 + 1000 + 2000); assert.equal(d.gold, 777 + 30 * 6 + 10 * 3); assert.equal(d.shards, undefined); assert.equal(d.welcomeGift.granted, true); assert.equal(d.brawlers.length, 4); assert.equal(d.username, a.name);
+  const r2 = await require('../server/migrations').migrateUser(a.id); assert.equal(r2.gift, false); assert.equal((await User.findById(a.id)).gems, 3020);
   assert.equal((await http('/auth/login', { login: a.name, password: 'secret12' })).status, 200, 'hesap bozulmadı');
   assert.ok(gems0 > 0);
 });
@@ -288,7 +471,7 @@ T('kutular: ödül tablosu/olasılıklar gösterilir, ödül sunucuda belirlenir
   const a = await reg('box'); const t = (await http('/economy/boxes', null, a.token)).body.boxes;
   assert.equal(t.length, 3); for (const b of t) { assert.ok(Math.abs(b.categories.reduce((s, x) => s + x.pct, 0) - 100) < 0.5); assert.ok(Math.abs(b.rarities.reduce((s, x) => s + x.pct, 0) - 100) < 0.5); assert.equal(b.rarities.length, 6); }
   assert.deepEqual(t[0].rarities.map(r => r.name), ['Yaygın', 'Nadir', 'Süper Nadir', 'Epik', 'Efsanevi', 'Mitik']);
-  assert.equal((await http('/economy/boxes/open', { type: 'small', rewards: [{ kind: 'gems', amount: 99999 }] }, a.token)).body.user.gems < C.START.gems + 1000 + 100, true, 'istemci ödül gönderemez');
+  assert.equal((await http('/economy/boxes/open', { type: 'small', rewards: [{ kind: 'gems', amount: 99999 }] }, a.token)).body.user.gems < C.START.gems + 1000 + C.GIFT3.gems + 100, true, 'istemci ödül gönderemez');
   const b = await reg('box2'); await User.updateOne({ _id: b.id }, { 'chests.big': 1 });
   const [x, y] = await Promise.all([http('/economy/boxes/open', { type: 'big' }, b.token), http('/economy/boxes/open', { type: 'big' }, b.token)]);
   assert.deepEqual([x.status, y.status].sort(), [200, 400], 'yalnızca biri başarılı'); assert.equal((await User.findById(b.id)).chests.big, 0);
@@ -343,6 +526,20 @@ T('yönetici: arka uç rol kontrolü, ban/ban kaldırma, duyuru', async () => {
   await assert.rejects(client(v.token), /banned/);
   assert.equal((await http('/admin/ban', { userId: u.id, reason: 'x' }, u.token)).status, 400, 'yönetici banlanamaz');
   assert.equal((await http('/admin/unban', { userId: v.id }, u.token)).status, 200); assert.equal((await http('/auth/login', { login: v.name, password: 'secret12' })).status, 200);
+});
+
+T('eşleşme: son giren oyuncuya matched:true döner, iki oyuncu aynı maçta, çift kuyruk/maç engellenir', async () => {
+  const a = await reg('mmx'), b = await reg('mmy');
+  const sa = await client(a.token), sb = await client(b.token);
+  const startA = waitEvt(sa, 'match:start'), startB = waitEvt(sb, 'match:start');
+  const r1 = await emit(sa, 'queue:join', { mode: 'duel', bid: 'nisan' }); assert.equal(r1.matched, false, 'ilk oyuncu beklemede');
+  await assert.rejects(emit(sa, 'queue:join', { mode: 'duel', bid: 'nisan' }), /kuyruktasın/, 'aynı oyuncu iki kez kuyruğa giremez');
+  const r2 = await emit(sb, 'queue:join', { mode: 'duel', bid: 'nisan' }); assert.equal(r2.matched, true, 'son giren eşleşmeyi anında tamamlar');
+  const [ia, ib] = await Promise.all([startA, startB]);
+  assert.equal(ia.matchId, ib.matchId, 'aynı maç kimliği');
+  await assert.rejects(emit(sa, 'queue:join', { mode: 'duel', bid: 'nisan' }), /maçtasın/, 'maçtayken kuyruğa girilemez');
+  await assert.rejects(emit(sb, 'practice:start', { mode: 'duel', bid: 'nisan' }), /maçtasın/);
+  sa.close(); sb.close();
 });
 
 T('harita editörü: kaydet, doğrula, yayınla, beğen, raporla, admin onay/kaldır, özel haritada antrenman', async () => {

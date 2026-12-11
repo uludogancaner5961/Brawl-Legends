@@ -38,6 +38,8 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+/** Başkalarına gösterilen görünüm bilgisi (isim efekti, çerçeve, kart, rozet). Sahiplik dışı değer sızmaz. */
+function publicStyle(user) { const s = user.style || {}; const ok = id => id && (user.cosmetics || []).includes(id) ? id : ''; return { fx: ok(s.fx), frame: ok(s.frame), card: (s.card === 'card:basic' || ok(s.card)) ? s.card : 'card:basic', badge: ok(s.badge) }; }
 async function me(user) {
   const lv = levelFromXp(user.xp);
   let clan = null;
@@ -50,6 +52,10 @@ async function me(user) {
     selectedBrawler: user.selectedBrawler, ownedSkins: user.ownedSkins, selectedSkins: user.selectedSkins || {},
     ownedIcons: user.ownedIcons, chests: user.chests, clan, createdAt: user.createdAt,
     welcomeGift: { granted: !!(user.welcomeGift && user.welcomeGift.granted), seen: !!(user.welcomeGift && user.welcomeGift.seen), gems: (user.welcomeGift && user.welcomeGift.gems) || 0 },
+    style: user.style || { frame: '', card: 'card:basic', fx: '', badge: '' }, cosmetics: user.cosmetics || [], passLevel: (user.pass && user.pass.level) || 0,
+    passClaimable: (() => { try { const P = require('./game/pass'); const t = P.tierOf(user); let n = 0; for (let i = 1; i <= t; i++) for (const tr of ['free', 'legend', 'plus']) if (!P.claimable(user, tr, i)) n++; return user.pass && user.pass.season === require('../shared/pass').seasonAt().n ? n : 0; } catch (e) { return 0; } })(),
+    gift3: { granted: !!(user.gift3 && user.gift3.granted), seen: !!(user.gift3 && user.gift3.seen), gems: (user.gift3 && user.gift3.gems) || 0 },
+    gift2: { granted: !!(user.gift2 && user.gift2.granted), seen: !!(user.gift2 && user.gift2.seen), gold: (user.gift2 && user.gift2.gold) || 0, power: (user.gift2 && user.gift2.power) || 0 },
     road: { peak: Math.max(user.peakTrophies || 0, user.trophies || 0), claimable: require('./game/road').view(user).claimable }
   };
 }
@@ -69,4 +75,4 @@ async function withUserLock(userId, fn) {
   try { return await fn(); } finally { release(); if (locks.get(k) === chain) locks.delete(k); }
 }
 const escapeRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-module.exports = { wrap, fail, sign, verify, auth, requireAdmin, me, notify, escapeRe, withUserLock };
+module.exports = { publicStyle, wrap, fail, sign, verify, auth, requireAdmin, me, notify, escapeRe, withUserLock };

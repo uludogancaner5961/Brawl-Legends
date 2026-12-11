@@ -6,10 +6,11 @@ const gemsOf = (m, t) => m.teamBy[t].reduce((s, p) => s + (p.alive ? p.gems : 0)
 
 module.exports = {
   id: 'gemgrab', respawns: true,
-  init(m) { m.gemList = []; m.gemTimer = 0; m.gemCd = null; m.timeLeft = m.practice ? null : cfg.duration * 1000; },
+  init(m) { m.gemList = []; m.gemTimer = 0; m.gemsProduced = 0; m.gemCd = null; m.timeLeft = m.practice ? null : cfg.duration * 1000; },
   score(m) { return { A: gemsOf(m, 'A'), B: gemsOf(m, 'B') }; },
   extraSnapshot(m, s) {
     s.gm = m.gemList.map(g => ({ i: g.id, x: Math.round(g.x), y: Math.round(g.y) }));
+    s.gp = cfg.gemCap - m.gemsProduced;
     s.cd = m.gemCd ? { t: m.gemCd.team === 'A' ? 0 : 1, l: Math.round(m.gemCd.left) } : null;
   },
   addGem(m, x, y, ang, speed) {
@@ -24,8 +25,8 @@ module.exports = {
   tick(m, dt) {
     // elmas üretimi
     m.gemTimer += dt;
-    if (m.gemTimer >= cfg.gemEvery) {
-      m.gemTimer = 0;
+    if (m.gemTimer >= cfg.gemEvery && m.gemsProduced < cfg.gemCap) {
+      m.gemTimer = 0; m.gemsProduced++;
       const ang = Math.random() * Math.PI * 2;
       module.exports.addGem(m, m.map.gem.x, m.map.gem.y, ang, 140);
       m.emit({ e: 'gemspawn', x: m.map.gem.x, y: m.map.gem.y });
@@ -46,11 +47,10 @@ module.exports = {
       }
     }
     if (m.practice) return;
-    // geri sayım
-    const a = gemsOf(m, 'A') >= cfg.gemsToWin, b = gemsOf(m, 'B') >= cfg.gemsToWin;
+    // geri sayım: 10+ elmaslı ve rakipten KESİN fazla elması olan takım 20 sn sayar
+    const ga = gemsOf(m, 'A'), gb = gemsOf(m, 'B');
     let hold = null;
-    if (a && b) hold = m.gemCd && gemsOf(m, m.gemCd.team) >= cfg.gemsToWin ? m.gemCd.team : 'A';
-    else if (a) hold = 'A'; else if (b) hold = 'B';
+    if (ga !== gb) { const t = ga > gb ? 'A' : 'B'; if (Math.max(ga, gb) >= cfg.gemsToWin) hold = t; }
     if (!hold) m.gemCd = null;
     else {
       if (!m.gemCd || m.gemCd.team !== hold) { m.gemCd = { team: hold, left: cfg.countdown * 1000 }; m.emit({ e: 'gemcd', t: hold }); }

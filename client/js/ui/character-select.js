@@ -1,10 +1,12 @@
 import { api } from '../api.js';
 import { S, setUser } from '../state.js';
+import { openCharQuests } from './cquests.js';
 import { modal, esc, portraitURL, rarityTag, num, toast, priceHTML } from './common.js';
 import { sfx } from '../audio.js';
 const { C, CH } = window.BL;
 const bar = (v, max, cls = '') => `<div class="bar ${cls}"><i style="width:${Math.min(100, v / max * 100)}%"></i></div>`;
 
+const require_tier = ch => (window.BL.PASS.seasonAt().charId === ch.id ? window.BL.PASS.seasonAt().charTier : (window.BL.PASS.SEASONS.find(x => x.charId === ch.id) || {}).charTier || '?');
 export async function openCharacters(onSelect) {
   const m = modal('Karakterler', '<div class="spinner"></div>', 'wide');
   const flt = { cls: '', rar: '', own: '' };
@@ -15,7 +17,7 @@ export async function openCharacters(onSelect) {
     const lvl = own ? own.level : 1, st = CH.stats(sel, lvl), at = ch.attack, sp = ch.super;
     const dmg = Math.round((at.dmg || 0) * (at.count || 1) * st.dmgMul);
     const upG = own && own.level < C.MAX_LEVEL ? C.UPGRADE_GOLD[own.level - 1] : 0, upP = own && own.level < C.MAX_LEVEL ? C.UPGRADE_POWER[own.level - 1] : 0;
-    const skins = CH.SKINS.filter(s => s.charId === sel);
+    const skins = CH.SKINS.filter(s => s.charId === sel && (!s.passOnly || S.user.ownedSkins.includes(s.id)));
     const classes = [...new Set(CH.CHARACTERS.map(c => c.cls))];
     const list = CH.CHARACTERS.filter(c => (!flt.cls || c.cls === flt.cls) && (!flt.rar || c.rarity === flt.rar) && (!flt.own || (flt.own === 'own') === !!u.brawlers.find(b => b.id === c.id)));
     const priceTxt = p => (p && (p.gold || p.gems)) ? priceHTML(p) : 'ÜCRETSİZ';
@@ -29,15 +31,18 @@ export async function openCharacters(onSelect) {
       <div class="card"><b>Saldırı:</b> <span class="muted">${{ shot: 'Mermi', melee: 'Yakın dövüş', lob: 'Havan' }[at.type]}${at.heal ? ' · Dostları iyileştirir' : ''}${at.pierce ? ' · Delici' : ''}${at.slow ? ' · Yavaşlatır' : ''}${at.stun ? ' · Sersemletir' : ''}</span><br><b>★ Süper - ${esc(sp.name)}:</b> <span class="muted">${esc(sp.desc)}</span></div>
       ${own ? `<div class="row wrap"><button class="btn btn-green grow" data-act="select" ${sel === u.selectedBrawler ? 'disabled' : ''}>${sel === u.selectedBrawler ? '✔ Seçili' : 'SEÇ'}</button>
         <button class="btn btn-play grow" data-act="upgrade" ${own.level >= C.MAX_LEVEL ? 'disabled' : ''}>${own.level >= C.MAX_LEVEL ? 'MAKSİMUM SEVİYE' : `GELİŞTİR (Sv ${own.level + 1}) · 🪙${num(upG)} ⚡${num(upP)}`}</button></div>
+        <button class="btn btn-blue" data-act="cq">🎯 Karakter Görevleri</button>
         <div class="muted" style="font-size:12px">Sahip olduğun: 🪙 ${num(u.gold)} · ⚡ ${num(u.power)}</div>
         <div><b>Görünümler</b><div class="skin-row" style="margin-top:6px"><div class="skin ${!u.selectedSkins[sel] ? 'sel' : ''}" data-skin="" style="background:linear-gradient(135deg,${ch.colors[0]},${ch.colors[1]});display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900">Varsayılan</div>${skins.map(s => `<div class="skin ${u.ownedSkins.includes(s.id) ? '' : 'locked'} ${u.selectedSkins[sel] === s.id ? 'sel' : ''}" data-skin="${s.id}" title="${esc(s.name)}" style="background:linear-gradient(135deg,${s.colors[0]},${s.colors[1]})">${u.ownedSkins.includes(s.id) ? '' : '🔒'}</div>`).join('')}</div></div>`
-      : `<div class="card"><b>🔒 Kilitli</b> <span class="muted">Bu karakteri satın alarak açabilirsin; kutulardan ve Kupa Yolu'ndan da çıkabilir.</span><div style="margin:10px 0">Fiyat: <b>${priceTxt(inf.price)}</b></div><button class="btn btn-green" data-act="unlock" ${canPay(inf.price) ? '' : 'disabled'}>${canPay(inf.price) ? 'SATIN AL & AÇ' : 'Yetersiz bakiye'}</button><div class="muted" style="font-size:12px;margin-top:6px">Bakiyen: 🪙 ${num(u.gold)} · 💎 ${num(u.gems)}</div></div>`}
+      : ch.season ? `<div class="card"><b>🌟 Sezon karakteri</b> <span class="muted">Efsane Geçişi'nin ${require_tier(ch)}. kademesinde (Efsane/Plus) açılır.</span><button class="btn btn-play" data-act="pass" style="margin-top:8px">Geçişi Aç</button></div>` : `<div class="card"><b>🔒 Kilitli</b> <span class="muted">Bu karakteri satın alarak açabilirsin; kutulardan ve Kupa Yolu'ndan da çıkabilir.</span><div style="margin:10px 0">Fiyat: <b>${priceTxt(inf.price)}</b></div><button class="btn btn-green" data-act="unlock" ${canPay(inf.price) ? '' : 'disabled'}>${canPay(inf.price) ? 'SATIN AL & AÇ' : 'Yetersiz bakiye'}</button><div class="muted" style="font-size:12px;margin-top:6px">Bakiyen: 🪙 ${num(u.gold)} · 💎 ${num(u.gems)}</div></div>`}
     </div></div>`;
     m.body.querySelectorAll('.ch-card').forEach(c => c.onclick = () => { sel = c.dataset.id; render(); });
     [['f-cls', 'cls'], ['f-rar', 'rar'], ['f-own', 'own']].forEach(([id, k]) => { m.body.querySelector('#' + id).onchange = e => { flt[k] = e.target.value; render(); }; });
     m.body.querySelectorAll('[data-skin]').forEach(c => c.onclick = async () => { const sk = c.dataset.skin; if (sk && !u.ownedSkins.includes(sk)) return toast('Bu görünümü Mağaza\'dan satın al.', 'warn'); await act('/profile/skin', { charId: sel, skinId: sk || null }); });
     m.body.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
       const a = b.dataset.act;
+      if (a === 'cq') return openCharQuests(sel);
+      if (a === 'pass') { m.close(); return window.BL.panels.pass(); }
       if (a === 'select') { await act('/profile/brawlers/select', { id: sel }); onSelect && onSelect(); }
       if (a === 'upgrade') { await act('/profile/brawlers/upgrade', { id: sel }); sfx('win'); toast(ch.name + ' geliştirildi!', 'ok'); }
       if (a === 'unlock') { await act('/profile/brawlers/unlock', { id: sel }); sfx('reveal_epic'); toast(ch.name + ' kilidi açıldı!', 'ok'); }

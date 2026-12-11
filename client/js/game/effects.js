@@ -1,3 +1,4 @@
+import { settings } from '../audio.js';
 /* Parçacık ve görsel efekt sistemi (havuzlu - çöp üretmez). */
 const MAX = 500;
 const pool = Array.from({ length: MAX }, () => ({ on: false }));
@@ -6,7 +7,10 @@ export const shake = { v: 0 };
 const COL = (window.BL.CH.byId);
 const colorOf = bid => (COL[bid] ? COL[bid].colors[0] : '#fff');
 function get() { for (let i = 0; i < MAX; i++) { const p = pool[(cursor + i) % MAX]; if (!p.on) { cursor = (cursor + i + 1) % MAX; return p; } } return pool[cursor++ % MAX]; }
-function add(o) { const p = get(); p.on = true; p.type = 'c'; p.x = p.y = p.vx = p.vy = 0; p.g = 0; p.life = p.max = .5; p.size = 4; p.color = '#fff'; p.grow = 0; p.text = ''; p.layer = 1; p.fade = true; Object.assign(p, o); p.max = p.life; return p; }
+const Q = { scale: 1 };
+export function setFxQuality(q) { Q.scale = q === 'low' ? .3 : q === 'medium' ? .65 : 1; }
+setFxQuality(settings.quality); window.addEventListener('bl-quality', () => setFxQuality(settings.quality)); document.addEventListener('DOMContentLoaded', () => document.body.classList.toggle('q-low', settings.quality === 'low'));
+function add(o) { if (Q.scale < 1 && o.type !== 't' && o.type !== 'ring' && Math.random() > Q.scale) return; const p = get(); p.on = true; p.type = 'c'; p.x = p.y = p.vx = p.vy = 0; p.g = 0; p.life = p.max = .5; p.size = 4; p.color = '#fff'; p.grow = 0; p.text = ''; p.layer = 1; p.fade = true; Object.assign(p, o); p.max = p.life; return p; }
 export function clearFx() { pool.forEach(p => { p.on = false; }); shake.v = 0; }
 
 export const fx = {

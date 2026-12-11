@@ -51,9 +51,38 @@ router.get('/shop', wrap(async (req, res) => {
   const mark = o => ({ ...o, owned: (o.type === 'skin' && u.ownedSkins.includes(o.skinId)) || (o.type === 'icon' && u.ownedIcons.includes(o.iconId)) });
   const nextReset = new Date(); nextReset.setUTCHours(24, 0, 0, 0);
   res.json({
+    slot: shop.slotView(u), free: shop.dailyFreeView(u), serverNow: Date.now(),
     daily: shop.dailyOffers().map(mark), fixed: shop.FIXED, characters: shop.characterOffers(u), resetsAt: nextReset, giftAvailable: u.lastDailyGift !== shop.dayKey(), gift: shop.GIFT,
     gemToGold: C.GEM_TO_GOLD, icons: CH.PROFILE_ICONS.map(i => ({ id: i.id, emoji: i.emoji, price: i.price, owned: u.ownedIcons.includes(i.id) }))
   });
+}));
+router.post('/shop/slot-buy', wrap(async (req, res) => {
+  const sku = String((req.body || {}).sku || '');
+  let rewards;
+  await tx(req, async u => {
+    const offer = shop.findSlotOffer(u, sku);                       // yalnızca ŞU ANKİ 2 saatlik dilimin teklifi geçerli; fiyat istemciden alınmaz
+    if (!offer) fail(400, 'Bu teklifin süresi doldu veya geçersiz.');
+    u.shopState = u.shopState || { bought: [] };
+    const cur = 's' + shop.slotOf() + ':';
+    if (u.shopState.bought.includes(sku)) fail(400, 'Bu teklifi zaten satın aldın.');
+    if (offer.rewards[0].t === 'char' && u.brawler(offer.rewards[0].v)) fail(400, 'Bu karaktere zaten sahipsin.');
+    if (offer.rewards[0].t === 'skin' && u.ownedSkins.includes(offer.rewards[0].v)) fail(400, 'Bu görünüme zaten sahipsin.');
+    pay(u, offer.price);                                              // yetersiz elmas/altın → hata, hiçbir şey verilmez
+    rewards = boxes.applyRewards(u, offer.rewards);
+    u.shopState.bought = [...u.shopState.bought.filter(k => k.startsWith(cur)), sku];   // eski dilimlerin kayıtları temizlenir
+  });
+  res.json({ ok: true, rewards, user: await me(req.user) });
+}));
+router.post('/shop/free-claim', wrap(async (req, res) => {
+  const id = String((req.body || {}).id || ''); let rewards;
+  await tx(req, async u => {
+    const day = shop.dayKey(); const item = shop.dailyFreeList(u).find(i => i.id === id);
+    if (!item) fail(400, 'Bu ödül bugün mevcut değil.');
+    if (!u.dailyFree || u.dailyFree.day !== day) u.dailyFree = { day, claimed: [] };
+    if (u.dailyFree.claimed.includes(id)) fail(400, 'Bu ödülü bugün zaten aldın.');
+    rewards = boxes.applyRewards(u, item.rewards); u.dailyFree.claimed = [...u.dailyFree.claimed, id];
+  });
+  res.json({ ok: true, rewards, free: shop.dailyFreeView(req.user), user: await me(req.user) });
 }));
 router.post('/shop/buy', wrap(async (req, res) => {
   const offer = shop.findOffer(String((req.body || {}).sku)); // fiyat istemciden alınmaz
@@ -105,6 +134,14 @@ router.post('/trophy-road/claim-all', wrap(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------- hoş geldin hediyesi
+router.post('/gift3/ack', wrap(async (req, res) => {
+  await tx(req, async u => { if (u.gift3 && u.gift3.granted) u.gift3.seen = true; });
+  res.json({ user: await me(req.user) });
+}));
+router.post('/gift2/ack', wrap(async (req, res) => {
+  await tx(req, async u => { if (u.gift2 && u.gift2.granted) u.gift2.seen = true; });
+  res.json({ user: await me(req.user) });
+}));
 router.post('/gift/ack', wrap(async (req, res) => {
   await tx(req, async u => { if (u.welcomeGift && u.welcomeGift.granted) u.welcomeGift.seen = true; });
   res.json({ user: await me(req.user) });

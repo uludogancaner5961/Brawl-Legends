@@ -1,12 +1,12 @@
 import { S, onUser } from '../state.js';
 import { net } from '../socket.js';
-import { $, esc, modal, avatarHTML, portraitURL, num, toast } from './common.js';
+import { $, esc, modal, avatarHTML, portraitURL, num, toast, nameHTML } from './common.js';
 import { drawPortrait, drawBrawler } from '../game/player.js';
 const { C, CH } = window.BL;
 
 export function updateTopbar(u) {
   if (!u) return;
-  $('#pp-name').textContent = u.username; $('#pp-level').textContent = 'Sv ' + u.level; $('#pp-xp').style.width = (u.xp / u.xpNeed * 100) + '%';
+  $('#pp-name').innerHTML = nameHTML(u.username, u.style); { const pd = $('#pass-dot'); if (pd) pd.classList.toggle('hidden', !u.passClaimable); } $('#pp-level').textContent = 'Sv ' + u.level; $('#pp-xp').style.width = (u.xp / u.xpNeed * 100) + '%';
   $('#pp-trophies').textContent = num(u.trophies); const l = u.league; const sm = $('#pp-league'); sm.textContent = l.name; sm.style.color = l.color;
   $('#pp-gold').textContent = num(u.gold); $('#pp-gems').textContent = num(u.gems); $('#pp-power').textContent = num(u.power);
   const av = $('#top-avatar'), c = av.getContext('2d'); c.clearRect(0, 0, 56, 56);

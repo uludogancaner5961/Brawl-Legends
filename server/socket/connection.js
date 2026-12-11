@@ -1,5 +1,6 @@
 'use strict';
 /* Socket.IO: kimlik doğrulama, varlık (presence), olay yönlendirme, hız sınırlama. */
+const { publicStyle } = require('../util');
 const User = require('../models/User');
 const UserMap = require('../models/UserMap');
 const MAPS = require('../../shared/maps');
@@ -8,6 +9,8 @@ const C = require('../../shared/constants');
 const CH = require('../../shared/characters');
 const { verify } = require('../util');
 const ctx = require('../context');
+const Clan = require('../models/Clan');
+const chat = require('../game/clanchat');
 
 async function loadParticipant(uid, bid) {
   const user = await User.findById(uid);
@@ -18,7 +21,7 @@ async function loadParticipant(uid, bid) {
   if (!b) throw new Error('Bu karaktere sahip değilsin.');   // sahip olunmayan karakter kullanılamaz
   let skin = (user.selectedSkins || {})[id] || null;
   if (skin && !user.ownedSkins.includes(skin)) skin = null;
-  return { uid: String(user._id), name: user.username, bid: id, level: b.level, trophies: b.trophies, skin, avatar: user.avatar };
+  return { uid: String(user._id), name: user.username, bid: id, level: b.level, trophies: b.trophies, skin, avatar: user.avatar, style: publicStyle(user) };
 }
 
 module.exports = function setup(io) {
@@ -47,6 +50,7 @@ module.exports = function setup(io) {
     if (rooms.byUser.has(uid)) { rooms.attach(uid); const r = rooms.roomOf(uid); if (r) socket.emit('room:update', rooms.view(r)); }
     manager.reconnected(uid, socket);
     socket.emit('ready', { uid, online: ctx.presence.size });
+    User.findById(uid).select('clan').then(u => { if (u && u.clan) socket.join('clan:' + u.clan); }).catch(() => {});
 
     // basit hız sınırlayıcı (saniyede olay sayısı)
     let bucket = { t: Date.now(), n: 0, g: 0 };
@@ -83,6 +87,7 @@ module.exports = function setup(io) {
         map = MAPS.fromDef({ id: 'u_' + um._id, name: um.name, kind: um.kind, mirror: um.mirror, theme: um.theme, rows: um.rows });
         if (String(um.author) !== uid) { um.plays = (um.plays || 0) + 1; await um.save(); }
       }
+      matchmaking.remove(uid);
       const p = await loadParticipant(uid, d.bid);
       manager.create({ mode: d.mode, participants: [Object.assign(p, { team: 'A' })], practice: true, map });
     });
@@ -92,6 +97,7 @@ module.exports = function setup(io) {
       busy(); if (rooms.byUser.has(uid)) throw new Error('Önce odadan ayrıl.');
       if (!C.MODES[d.mode]) throw new Error('Geçersiz mod.');
       matchmaking.join(await loadParticipant(uid, d.bid), d.mode);
+      return { matched: manager.byUser.has(uid) };   // eşleşme anında kurulduysa istemci arama ekranını açmaz
     });
     on('queue:leave', async () => ({ removed: matchmaking.remove(uid) }));
 
@@ -107,9 +113,20 @@ module.exports = function setup(io) {
     on('room:invite', async d => {
       const fid = String(d.friendId);
       const ok = await Friend.findOne({ status: 'accepted', $or: [{ requester: uid, recipient: fid }, { requester: fid, recipient: uid }] });
-      if (!ok) throw new Error('Bu oyuncu arkadaşın değil.');
+      if (!ok) {   // arkadaş değilse aynı klandaki üyeye davet edilebilir
+        const [a, b] = await Promise.all([User.findById(uid).select('clan'), User.findById(fid).select('clan')]);
+        if (!(a && b && a.clan && b.clan && String(a.clan) === String(b.clan))) throw new Error('Bu oyuncu arkadaşın veya klan üyen değil.');
+      }
       rooms.invite(uid, fid);
     });
+
+    // --- klan sohbeti (gerçek zamanlı; üyelik ve yetki her olayda sunucuda doğrulanır)
+    const clanOf = async () => { const u = await User.findById(uid); if (!u || !u.clan) throw new Error('Bir klanda değilsin.'); const c = await Clan.findById(u.clan); if (!c) throw new Error('Klan bulunamadı.'); return { u, c }; };
+    on('clan:open', async () => { const { c } = await clanOf(); socket.join('clan:' + c._id); return { messages: await chat.history(c._id), pinned: c.pinned, announcement: c.announcement, quick: chat.QUICK, emoji: chat.BASE_EMOJI }; });
+    on('clan:close', async () => ({}));
+    on('clan:msg', async d => { const { u, c } = await clanOf(); socket.join('clan:' + c._id); return { message: await chat.post(u, c, d) }; });
+    on('clan:react', async d => { const { u, c } = await clanOf(); return chat.react(u, c, String(d.id), String(d.emoji)); });
+    on('clan:del', async d => { const { u, c } = await clanOf(); return chat.remove(u, c, String(d.id)); });
 
     // --- izleyici (salt okunur)
     on('spectate:list', async () => ({ matches: manager.listLive() }));

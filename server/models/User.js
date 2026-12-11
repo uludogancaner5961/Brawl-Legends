@@ -40,6 +40,23 @@ const UserSchema = new Schema({
   clan: { type: Schema.Types.ObjectId, ref: 'Clan', default: null },
   // Tek seferlik hoş geldin hediyesi (1000 elmas): durum veritabanında tutulur, tekrar verilemez
   welcomeGift: { granted: { type: Boolean, default: false }, seen: { type: Boolean, default: false }, at: { type: Date, default: null }, gems: { type: Number, default: 0 } },
+  // 2. tek seferlik hediye (10.000 altın + 15.000 geliştirme puanı)
+  gift2: { granted: { type: Boolean, default: false }, seen: { type: Boolean, default: false }, at: { type: Date, default: null }, gold: { type: Number, default: 0 }, power: { type: Number, default: 0 } },
+  gift3: { granted: { type: Boolean, default: false }, seen: { type: Boolean, default: false }, at: { type: Date, default: null }, gems: { type: Number, default: 0 } },
+  // Mağaza durumu: bu 2 saatlik dilimde satın alınan teklifler, günlük ücretsiz ödüller
+  shopState: { bought: { type: [String], default: [] } },
+  dailyFree: { day: { type: String, default: '' }, claimed: { type: [String], default: [] } },
+  // Efsane Geçişi (sezonluk): level 0 ücretsiz, 1 Efsane, 2 Efsane Plus; alınan ödüller kademe dizileri
+  pass: {
+    season: { type: Number, default: 0 }, xp: { type: Number, default: 0 }, level: { type: Number, default: 0 }, autoTo: { type: Number, default: 0 },
+    claimed: { free: { type: [Number], default: [] }, legend: { type: [Number], default: [] }, plus: { type: [Number], default: [] } }
+  },
+  passHistory: { type: [Object], default: [] },
+  cosmetics: { type: [String], default: [] },
+  style: { frame: { type: String, default: '' }, card: { type: String, default: 'card:basic' }, fx: { type: String, default: '' }, badge: { type: String, default: '' } },
+  // Karakter görevleri (maç olaylarından sunucuda ilerler)
+  cquests: { type: [Object], default: [] },
+  cquestDone: { type: Object, default: {} },
   // Kupa Yolu: ulaşılan en yüksek toplam kupa ve alınan ödüller (her ödül yalnızca bir kez alınır)
   peakTrophies: { type: Number, default: 0 },
   trophyRoad: { claimed: { type: [Number], default: [] } },

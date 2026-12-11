@@ -9,17 +9,17 @@ router.use(auth);
 
 router.get('/', wrap(async (req, res) => {
   const type = String(req.query.type || 'trophies');
-  const row = (u, i, v) => ({ rank: i + 1, username: u.username, avatar: u.avatar, value: v, level: levelFromXp(u.xp).level, me: String(u._id) === String(req.user._id) });
+  const row = (u, i, v) => ({ rank: i + 1, username: u.username, avatar: u.avatar, style: require('../util').publicStyle(u), value: v, level: levelFromXp(u.xp).level, me: String(u._id) === String(req.user._id) });
   if (type === 'trophies') {
-    const l = await User.find().sort({ trophies: -1, _id: 1 }).limit(100).select('username avatar trophies xp');
+    const l = await User.find().sort({ trophies: -1, _id: 1 }).limit(100).select('username avatar trophies xp style cosmetics');
     return res.json({ type, rows: l.map((u, i) => row(u, i, u.trophies)) });
   }
   if (type === 'level') {
-    const l = await User.find().sort({ xp: -1 }).limit(100).select('username avatar xp');
+    const l = await User.find().sort({ xp: -1 }).limit(100).select('username avatar xp style cosmetics');
     return res.json({ type, rows: l.map((u, i) => row(u, i, levelFromXp(u.xp).level)) });
   }
   if (type === 'wins') {
-    const l = await User.find().sort({ wins: -1 }).limit(100).select('username avatar wins xp');
+    const l = await User.find().sort({ wins: -1 }).limit(100).select('username avatar wins xp style cosmetics');
     return res.json({ type, rows: l.map((u, i) => row(u, i, u.wins)) });
   }
   if (type === 'brawlers') {

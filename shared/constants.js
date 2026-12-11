@@ -21,7 +21,7 @@
     MAX_SPECTATORS: 20,
 
     MODES: {
-      gemgrab:    { id: 'gemgrab',    name: 'Elmas Kapmaca',     icon: '💎', teamSize: 3, desc: '10 elmasa ulaş ve geri sayım bitene kadar koru.', duration: 240, gemsToWin: 10, countdown: 15, gemEvery: 5 },
+      gemgrab:    { id: 'gemgrab',    name: 'Elmas Kapmaca',     icon: '💎', teamSize: 3, desc: '10 elmasa ulaş ve geri sayım bitene kadar koru.', duration: 240, gemsToWin: 10, countdown: 20, gemEvery: 5, gemCap: 29 },
       brawlball:  { id: 'brawlball',  name: 'Savaş Topu',        icon: '⚽', teamSize: 3, desc: 'Topu rakip kaleye sok. İlk 2 golü atan kazanır.', duration: 150, goalsToWin: 2, overtime: 60 },
       teambattle: { id: 'teambattle', name: 'Takım Savaşı',      icon: '⚔️', teamSize: 3, desc: 'Rakip takımdan önce 10 öldürmeye ulaş.', duration: 150, scoreLimit: 10 },
       duel:       { id: 'duel',       name: 'Düello',            icon: '🥊', teamSize: 1, desc: '1v1 - 3 turun 2\'sini kazan.', roundsToWin: 2, roundTime: 60 },
@@ -73,6 +73,8 @@
     // Başlangıç + tek seferlik hoş geldin hediyesi
     START: { gold: 600, gems: 30, power: 60, brawlers: ['granit', 'alev', 'nisan', 'sifa'] },
     WELCOME_GEMS: 1000,
+    GIFT2: { gold: 10000, power: 15000 },
+    GIFT3: { gems: 2000 },
     GEM_TO_GOLD: 50, // 1 elmas = 50 altın
 
     // Kupa Yolu: toplam kupa (ulaşılan en yüksek) kilometre taşları. Ödül: t = gold|gems|power|box|skin|char

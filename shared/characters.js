@@ -106,7 +106,12 @@
     { id: 'ejder', name: 'Ejder', cls: 'Savaşçı', rarity: 'mythic', hp: 6400, speed: 205, colors: ['#c0392b', '#f39c12'],
       attack: { type: 'shot', count: 7, spread: 56, speed: 520, range: 210, dmg: 260, radius: 8, cd: 1000 },
       super: { type: 'volley', name: 'Ejder Nefesi', desc: 'Her yöne 18 delici ateş topu fırlatır.', count: 18, ring: true, speed: 560, range: 460, dmg: 900, radius: 9, pierce: true },
-      desc: 'Ateş püskürten efsanevi yaratık; yakın mesafede yıkıcı.' }
+      desc: 'Ateş püskürten efsanevi yaratık; yakın mesafede yıkıcı.' },
+    // Sezon karakterleri yalnızca Efsane Geçişi ile kazanılır (kutu/mağazada çıkmaz): season = sezon numarası
+    { id: 'aurora', name: 'Aurora', cls: 'Savaşçı', rarity: 'mythic', season: 1, hp: 4300, speed: 235, colors: ['#4de1ff', '#b48cff'],
+      attack: { type: 'shot', count: 2, spread: 10, speed: 780, range: 320, dmg: 520, radius: 8, pierce: true, slow: 0.25, cd: 640 },
+      super: { type: 'volley', name: 'Kutup Işığı', desc: 'Çevresine 14 delici ışık demeti saçar.', count: 14, ring: true, speed: 620, range: 480, dmg: 720, radius: 9, pierce: true },
+      desc: 'Kutup göklerinin ışığını silaha çeviren Sezon 1 karakteri.' }
   ];
   const byId = {};
   CHARACTERS.forEach(c => { byId[c.id] = c; });
@@ -118,13 +123,18 @@
   ];
   const SKINS = [];
   CHARACTERS.forEach(c => SKIN_THEMES.forEach(t => SKINS.push({ id: c.id + '_' + t.key, charId: c.id, name: c.name + ' · ' + t.name, colors: t.colors, price: t.price })));
+  // Yalnızca Efsane Geçişi ile kazanılan görünümler (passOnly: mağaza/kutularda çıkmaz)
+  [['ejder', 'kutup', 'Kutup Ejderi', ['#4de1ff', '#b48cff']], ['hayalet', 'kutup', 'Kutup Hayaleti', ['#4de1ff', '#e6f7ff']], ['aurora', 'plus', 'Plus Aurora', ['#ff4fa3', '#ffd23f']]]
+    .forEach(([cid, k, nm, colors]) => SKINS.push({ id: cid + '_' + k, charId: cid, name: nm, colors, price: null, passOnly: true }));
   const skinById = {};
   SKINS.forEach(s => { skinById[s.id] = s; });
 
   const ICONS = ['⭐', '🔥', '💎', '⚡', '👑', '🦅', '🐺', '🐉', '🎯', '🛡️', '💀', '🌈', '🚀', '🍀', '🌙', '🎃'];
   const FREE_ICONS = ['⭐', '🔥', '⚡', '🎯'];
+  const PASS_ICONS = ['🌌', '🌠', '💫'];   // yalnızca Efsane Geçişi ile
   const PROFILE_ICONS = ICONS.map((e, i) => ({ id: 'icon:' + e, emoji: e, price: FREE_ICONS.includes(e) ? null : { gems: 8 + (i % 4) * 4 } }));
 
+  PASS_ICONS.forEach(e => PROFILE_ICONS.push({ id: 'icon:' + e, emoji: e, price: null, passOnly: true }));
   const API = { CHARACTERS, byId, SKINS, skinById, PROFILE_ICONS };
   API.stats = function (id, level) {
     const c = byId[id]; const m = 1 + (Math.max(1, level) - 1) * 0.05;

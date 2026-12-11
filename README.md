@@ -40,7 +40,7 @@ Render/Railway/Heroku gibi barındırıcıların **dosya diski geçicidir**: her
 |---|---|
 | `DATABASE_URL` / `SUPABASE_DB_URL` | Doluysa PostgreSQL (Supabase) kullanılır; boşsa SQLite |
 | `DATABASE_SSL` | `false` yazarsanız SSL kapanır (yalnızca yerel PostgreSQL için; varsayılan: uzak sunucuda açık) |
-| `DB_LOCK` | `off` → tek-sunucu kilidini kapatır (6543 portunda otomatik kapalı) |
+| `DB_LOCK` | `off` → tek-sunucu kilidini kapatır (6543 portunda otomatik kapalı). **Render'da `DB_LOCK=off` önerilir:** Render yeniden dağıtımda yeni örneği eskisi kapanmadan başlatır ve kilit yüzünden "kilit alınamadı" hatasıyla başlatma takılır. Bu durumda yine de **tek örnek** (1 instance) kullanın. |
 | `DB_LOCK_WAIT_MS` | Yeniden dağıtımda eski örneğin kapanmasını bekleme süresi (varsayılan 30000) |
 | `DB_DIR` | SQLite klasörü (varsayılan `./data`) |
 | `ALLOW_DB_DROP` | Yalnızca testler: PostgreSQL'de veritabanı silmeyi açar. **Üretimde asla ayarlamayın.** |
@@ -62,7 +62,7 @@ Render/Railway/Heroku gibi barındırıcıların **dosya diski geçicidir**: her
 | `AUTH_RATE_MAX`, `API_RATE_MAX`, `MM_PARTIAL_AFTER_MS` | İsteğe bağlı sınırlar / eşleştirme beklemesi |
 
 ## Oynama
-1. `http://localhost:3000` → kayıt olun. İlk girişte **1000 elmas hoş geldin hediyesi** ekranı çıkar.
+1. `http://localhost:3000` → kayıt olun. İlk girişte **1000 elmas** ve **10.000 altın + 15.000 geliştirme puanı** hediye ekranları çıkar.
 2. **Tek başına:** `Mod seç → 🎯 Antrenman`. **Çok oyunculu:** `EŞLEŞ / OYNA` (kupa bazlı; yeterli oyuncu yoksa 15 sn sonra ≥2 oyuncuyla başlar) veya `👥 Oda Kur` → kodu paylaş.
 3. **Kontroller** – PC: `WASD` · fare nişan · sol tık saldırı · sağ tık/`Q` süper · `E`/`Boşluk` topu at. Mobil: sol yarı joystick · sağ buton saldırı · ★ süper · ⚽.
 
@@ -75,7 +75,15 @@ Render/Railway/Heroku gibi barındırıcıların **dosya diski geçicidir**: her
 - **🧩 Parçacık sistemi tamamen kaldırıldı.** Eski hesaplardaki parçacıklar silinmez; **altına çevrilir** (nadirliğe göre) ve alan temizlenir.
 - **📦 Kutular:** Küçük Kutu, Mega Kutu, Efsane Mega Kutu. Ödüller (altın, geliştirme puanı, elmas, kostüm, karakter) **sunucuda** rastgele belirlenir; olasılıklar kutu ekranında yüzde olarak gösterilir. Nadirlikler: Yaygın, Nadir, Süper Nadir, Epik, Efsanevi, Mitik. Sahip olunan karakter çıkarsa alternatif ödül (altın) verilir. Animasyonlu açılış + ses.
 - **🏆 Kupa Yolu:** 100 · 250 · 500 · 750 · 1000 · 1500 · 2000 · 3000 · 5000 · 7500 · 10000 ve sonrası her 2500 kupada. Ödüller ulaşılan **en yüksek** kupaya göre açılır, **bir kez** alınır (paralel istek denemesi dahil engellenir). Masaüstünde yatay yol, dar ekranda dikey liste.
-- **🛒 Mağaza:** Günün fırsatları, kutular, karakterler, altın/elmas, ikonlar sekmeleri.
+- **💎 3. hediye (2000 elmas):** 1000 elmasın **üstüne** ayrıca, tüm eski ve yeni hesaplara bir kez (`gift3.granted`, `schema_version` 4). Toplam hoş geldin: 3000 elmas.
+- **🎉 2. hediye (10.000 altın + 15.000 geliştirme puanı):** Tüm eski ve yeni hesaplara **bir kez**; `gift2.granted` bayrağı veritabanında, `schema_version` 3 geçişi yedek alır ve tekrar çalıştırması zararsızdır. 1000 elmas hediyesi ve tüm veriler korunur.
+- **🛒 Mağaza (yeniden tasarlandı):** *Fırsatlar* sekmesi: günlük **ücretsiz ödüller** (oyuncuya özel, 00:00 UTC'de yenilenir), her **2 saatte** yenilenen kişiye özel teklifler (Mega Kutu, altın, geliştirme puanı, karma paket, karakter, görünüm; eski/yeni fiyat ve indirim %, geri sayım). Her teklif dilim başına bir kez alınır, fiyat/ödül/süre sunucudadır. Ayrıca kutular, karakterler, altın/elmas, ikonlar.
+- **💎 Elmas Kapmaca (yeni kurallar):** Harita ortasındaki elmas rezervi maç başına **en fazla 29** elmas üretir (düşen/toplanan elmaslar yeni üretim hakkı vermez). Takım çubukları üstte (mavi sol, kırmızı sağ). Bir takım **10+ elmasa ulaşıp rakipten kesin fazla** elmasa sahipse **20 sn** geri sayım başlar; sayı eşitlenirse / 10'un altına düşerse iptal, lider değişirse yeniden başlar; 10-10'da otomatik kazanma yok (maç sürer). Hepsi sunucuda; iki istemci aynı anlık görüntüyü görür.
+- **🌟 Efsane Geçişi (30 kademe, sezonluk):** Ücretsiz kol + **Efsane (169💎)** + **Efsane Plus (259💎; Efsane sahibi farkı öder, ilk 5 kademe otomatik açılır)**. XP: maç sonucu + kupa + görev/karakter görevi. Efsane/Plus: çerçeve, savaş kartı, emoji paketi, **RGB isim efekti** (Plus daha gelişmiş), özel görünümler, Mega Kutular, rozet ve **Sezon karakteri Aurora** (20. kademe; kutu/mağazada çıkmaz). Sezon 28 gün; bitince ilerleme arşivlenir, alınmayan ödüller yeni sezona taşınmaz. Yeni sezon eklemek için `shared/pass.js` içindeki `SEASONS` dizisine bir kayıt (ve karakter) eklemek yeterlidir; tanımsız sezonlar karaktersiz otomatik üretilir.
+- **🎯 Karakter görevleri:** Her sahip olunan karakterde 3 aktif görev (galibiyet, öldürme, hasar, süper, hayatta kalma, asist, gol, elmas, maç); ilerleme yalnızca **gerçek maç istatistiğinden**, ödül görev bitince otomatik; yerine daha yüksek hedefli yenisi açılır. Karakter seçim ekranında "Karakter Görevleri".
+- **🃏 Savaş kartları:** İsim, profil resmi, kupa, lig, seviye, rozet; çerçeve ve animasyonlu arka plan; Profil > Görünüm'den seçilir, maç yükleme (VS) ekranında, profilde gösterilir.
+- **🛡️ Gelişmiş klan:** Gerçek zamanlı sohbet (Socket.IO, geçmiş veritabanında, spam sınırı, emoji tepkileri, hızlı mesajlar, silme/susturma yetkileri, sabit mesaj, duyuru), **amblem editörü** (şekil/sembol/desen/çerçeve/renk), ad/etiket/açıklama düzenleme, başvuru/davet, rütbeler (Lider/Yardımcı/Kıdemli), çevrimiçi durum, birlikte oyna daveti, **haftalık klan görevleri** (tüm üyeler ortak ilerletir, ödül her üyeye bir kez), katkı puanı, klan sıralaması ve **aylık sezon ödülleri**. Mevcut klan verileri korunur (yeni alanlar varsayılanla tamamlanır).
+- **✨ Görsel/ses:** Grafik kalitesi Düşük/Orta/Yüksek (mobilde varsayılan Orta), temaya göre atmosfer parçacıkları, karaktere özel saldırı/süper sesleri, boşta sallanan çalılar.
 - **🗺️ Haritalar:** 10 arena + 5 futbol sahası; çarpışma/spawn/sınır hataları için otomatik test edilir (aşağıya bakın).
 
 ## Harita editörü
@@ -112,9 +120,9 @@ npm run test:integration   # gerçek Socket.IO: 5 mod, eşleştirme, oda, izleyi
 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres DATABASE_SSL=false ALLOW_DB_DROP=1 npm run test:postgres
 # Tarayıcı + mobil dokunmatik (Playwright, Python):
 pip install playwright && playwright install chromium
-npm start &   python3 tests/e2e-browser.py http://localhost:3000 ; python3 tests/e2e-ui.py http://localhost:3000
+npm start &   python3 tests/e2e-browser.py http://localhost:3000 ; python3 tests/e2e-ui.py http://localhost:3000 ; python3 tests/e2e-matchmaking.py http://localhost:3000 ; python3 tests/e2e-features.py http://localhost:3000
 ```
 ⚠️ Testler **gerçek `DATABASE_URL`'e asla bağlanmaz**; PostgreSQL testleri yalnızca `TEST_DATABASE_URL` kullanır, başka bir veritabanını silmek için `ALLOW_DB_DROP=1` gerekir.
 
 ## Bilinen sınırlamalar
-Tek süreç/tek sunucu (yatay ölçekleme yok) · gerçek parayla satın alma yok · oyuncu haritaları yalnızca Antrenman'da · PostgreSQL modunda ani çökmede son ~yüz ms'lik yazma kaybolabilir · yük testi ve fiziksel mobil cihaz testi yapılmadı (mobil dokunmatik, Playwright emülasyonuyla test edildi).
+Sezon 2 ve sonrası için karakter/özel ödüller henüz tanımlı değil (`SEASONS` dizisine eklenmeli) · Tek süreç/tek sunucu (yatay ölçekleme yok) · gerçek parayla satın alma yok · oyuncu haritaları yalnızca Antrenman'da · PostgreSQL modunda ani çökmede son ~yüz ms'lik yazma kaybolabilir · yük testi ve fiziksel mobil cihaz testi yapılmadı (mobil dokunmatik, Playwright emülasyonuyla test edildi).

@@ -96,7 +96,7 @@ router.get('/user/:username', wrap(async (req, res) => {
   if (!u) fail(404, 'Oyuncu bulunamadı.');
   const lv = levelFromXp(u.xp);
   let clan = null; if (u.clan) { const c = await Clan.findById(u.clan).select('name tag'); if (c) clan = { id: c._id, name: c.name, tag: c.tag }; }
-  res.json({ user: { id: u._id, username: u.username, avatar: u.avatar, level: lv.level, trophies: u.trophies, league: C.leagueFor(u.trophies), wins: u.wins, losses: u.losses, clan, brawlers: u.brawlers.map(b => ({ id: b.id, level: b.level, trophies: b.trophies })), selectedBrawler: u.selectedBrawler } });
+  res.json({ user: { id: u._id, username: u.username, avatar: u.avatar, style: require('../util').publicStyle(u), level: lv.level, trophies: u.trophies, league: C.leagueFor(u.trophies), wins: u.wins, losses: u.losses, clan, brawlers: u.brawlers.map(b => ({ id: b.id, level: b.level, trophies: b.trophies })), selectedBrawler: u.selectedBrawler } });
 }));
 
 router.get('/notifications', wrap(async (req, res) => {

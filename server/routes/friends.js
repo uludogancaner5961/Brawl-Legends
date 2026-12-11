@@ -7,11 +7,11 @@ const ctx = require('../context');
 const router = express.Router();
 router.use(auth);
 
-const brief = u => ({ id: u._id, username: u.username, avatar: u.avatar, trophies: u.trophies, level: levelFromXp(u.xp).level });
+const brief = u => ({ id: u._id, username: u.username, avatar: u.avatar, style: require('../util').publicStyle(u), trophies: u.trophies, level: levelFromXp(u.xp).level });
 
 router.get('/', wrap(async (req, res) => {
   const me = req.user._id;
-  const rows = await Friend.find({ $or: [{ requester: me }, { recipient: me }] }).populate('requester recipient', 'username avatar trophies xp');
+  const rows = await Friend.find({ $or: [{ requester: me }, { recipient: me }] }).populate('requester recipient', 'username avatar trophies xp style cosmetics');
   const friends = [], incoming = [], outgoing = [];
   for (const f of rows) {
     if (!f.requester || !f.recipient) continue;
@@ -29,7 +29,7 @@ router.get('/', wrap(async (req, res) => {
 router.get('/search', wrap(async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (q.length < 2) return res.json({ users: [] });
-  const list = await User.find({ usernameLower: new RegExp('^' + escapeRe(q.toLowerCase())) }).limit(10).select('username avatar trophies xp');
+  const list = await User.find({ usernameLower: new RegExp('^' + escapeRe(q.toLowerCase())) }).limit(10).select('username avatar trophies xp style cosmetics');
   res.json({ users: list.filter(u => String(u._id) !== String(req.user._id)).map(brief) });
 }));
 

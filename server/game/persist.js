@@ -6,6 +6,9 @@ const Clan = require('../models/Clan');
 const C = require('../../shared/constants');
 const { trophyDelta, levelFromXp, baseRewards, boxDrop } = require('./rewards');
 const { ensureQuests, applyProgress } = require('./quests');
+const cq = require('./cquests');
+const pass = require('./pass');
+const clanLogic = require('./clanlogic');
 
 async function updateUser(m, pr, meta, counts) {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -34,7 +37,12 @@ async function updateUser(m, pr, meta, counts) {
         user.stats.matches++; user.stats.kills += pr.kills; user.stats.damage += pr.damage; user.stats.goals += pr.goals;
         ensureQuests(user);
         out.quests = applyProgress(user, { won: pr.result === 'win', damage: pr.damage, kills: pr.kills, goals: pr.goals, bid: pr.bid });
+        out.cquests = cq.applyMatch(user, { bid: pr.bid, won: pr.result === 'win', kills: pr.kills, damage: pr.damage, supers: pr.supers || 0, assists: pr.assists || 0, goals: pr.goals, gems: pr.gems || 0, survived: !!pr.survived, modeId: m.modeId });
+        // Efsane Geçişi XP: maç sonucu + kupa + biten görevler
+        const px = pass.matchXp(pr.result, delta) + out.quests.length * 60 + out.cquests.length * 50;
+        const pxr = pass.addXp(user, pr.left ? 0 : px); out.pass = { xp: pxr.gained, tierUp: pxr.tierUp, tier: pxr.tier };
         if (user.clan && delta) await Clan.updateOne({ _id: user.clan }, { $inc: { trophies: delta } });
+        if (user.clan && !pr.left && !meta.friendly) { try { const r = await clanLogic.onMatch(user.clan, user._id, { won: pr.result === 'win', kills: pr.kills, damage: pr.damage, goals: pr.goals }); out.clan = r && r.pts ? { pts: r.pts, done: (r.done || []).map(q => q.desc) } : null; } catch (e) { console.error('[persist] klan katkısı', e.message); } }
       }
       user.peakTrophies = Math.max(user.peakTrophies || 0, user.trophies);
       user.markModified('brawlers');

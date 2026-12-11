@@ -136,14 +136,39 @@ test('Savaş Topu: top taşıyan hasar alırsa topu düşürür', () => {
   m.damage(a, 100, m.players[1]); assert.equal(m.ball.carrier, -1); assert.ok(!a.hasBall);
 });
 
-test('Elmas Kapmaca: toplama, ölünce düşürme, 10 elmas geri sayım, kazanma', () => {
+test('Elmas Kapmaca: toplama, ölünce düşürme, çifte alım yok', () => {
   const m = mk('gemgrab', [P(1, 'A'), P(2, 'B')]); toPlay(m);
-  const a = m.players[0], b = m.players[1]; place(a, 300, 400); place(b, 900, 400);
-  m.gemList.push({ id: 900, x: 300, y: 400, vx: 0, vy: 0 }); m.step(); assert.equal(a.gems, 1);
-  a.gems = 5; a.spawnShieldUntil = 0; m.damage(a, 1e6, b); assert.equal(a.gems, 0); assert.equal(m.gemList.length, 5);
-  runMs(m, C.RESPAWN_MS + 100); a.gems = 10; m.step(); assert.ok(m.gemCd && m.gemCd.team === 'A');
-  a.gems = 9; m.step(); assert.equal(m.gemCd, null, 'sayı düşerse geri sayım iptal');
-  a.gems = 10; runMs(m, 15500); assert.ok(m.over); assert.equal(m.result.winner, 'A'); assert.equal(m.result.reason, 'gems');
+  const a = m.players[0], b = m.players[1]; place(a, 300, 400); place(b, 300, 400);
+  m.gemList.push({ id: 900, x: 300, y: 400, vx: 0, vy: 0 }); m.step();
+  assert.equal(a.gems + b.gems, 1, 'aynı elmas iki oyuncuya verilmez'); assert.equal(m.gemList.filter(g => g.id === 900).length, 0);
+  place(b, 900, 400); a.gems = 5; a.spawnShieldUntil = 0; m.damage(a, 1e6, b); assert.equal(a.gems, 0); assert.ok(m.gemList.length >= 5);
+});
+function gemSetup() { const m = mk('gemgrab', [P(1, 'A'), P(2, 'B')]); toPlay(m); place(m.players[0], 200, 200); place(m.players[1], 1000, 600); m.gemList.length = 0; m.gemTimer = -1e9; return [m, m.players[0], m.players[1]]; }
+test('Elmas Kapmaca: 10 elmas 20 sn sayar, düşerse iptal, bitince kazanır', () => {
+  const [m, a] = gemSetup(); a.gems = 10; m.step(); assert.ok(m.gemCd && m.gemCd.team === 'A'); assert.equal(Math.round(m.gemCd.left / 100), 200 - 0, 'yaklaşık 20 sn');
+  a.gems = 9; m.step(); assert.equal(m.gemCd, null);
+  a.gems = 10; runMs(m, 19500); assert.ok(!m.over); runMs(m, 1200); assert.ok(m.over); assert.equal(m.result.winner, 'A'); assert.equal(m.result.reason, 'gems');
+});
+test('Elmas Kapmaca: 10-10 kazanan yok; 11-10 lidere sayaç; eşitlik iptal; 12-11 yeniden başlar', () => {
+  const [m, a, b] = gemSetup(); a.gems = 10; b.gems = 10; runMs(m, 22000);
+  assert.ok(!m.over && m.gemCd === null, '10-10 otomatik kazanma yok');
+  a.gems = 11; m.step(); assert.ok(m.gemCd && m.gemCd.team === 'A', '11-10 lider sayar');
+  runMs(m, 5000); b.gems = 11; m.step(); assert.equal(m.gemCd, null, '11-11 iptal');
+  a.gems = 12; m.step(); assert.ok(m.gemCd && m.gemCd.team === 'A' && m.gemCd.left > 19500, '12-11 20 sn baştan');
+  b.gems = 13; m.step(); assert.ok(m.gemCd && m.gemCd.team === 'B', 'lider değişince karşı takım sayar');
+});
+test('Elmas Kapmaca: rezerv en fazla 29 elmas üretir, düşenler hakkı artırmaz', () => {
+  const m = mk('gemgrab', [P(1, 'A'), P(2, 'B')]); toPlay(m); place(m.players[0], 100, 100); place(m.players[1], 1100, 700);
+  runMs(m, 160000);
+  assert.equal(m.gemsProduced, 29); const total = () => m.gemList.length + m.players[0].gems + m.players[1].gems;
+  assert.ok(total() <= 29);
+  const before = m.gemsProduced; m.players[0].gems = 3; m.players[0].spawnShieldUntil = 0; m.damage(m.players[0], 1e6, m.players[1]); runMs(m, 12000);
+  assert.equal(m.gemsProduced, before);
+});
+test('Elmas Kapmaca: anlık görüntüde sayaç ve kalan üretim senkron', () => {
+  const [m, a] = gemSetup(); a.gems = 10; m.step(); const s = m.snapshot('A', false);
+  const s2 = m.snapshot('B', false); assert.deepEqual(s2.cd, s.cd); assert.deepEqual(s2.sc, s.sc); assert.equal(s2.gp, s.gp);
+  if (s) { assert.ok(s.cd && s.cd.t === 0 && s.cd.l > 19000); assert.equal(typeof s.gp, 'number'); }
 });
 
 test('Takım Savaşı: skor sınırına ulaşan kazanır; Düello 2 tur; İkili Hayatta Kalma', () => {
@@ -251,4 +276,19 @@ test('tüm karakterlerin süperi her harita türünde çalışır ve durum bozul
     assert.doesNotThrow(() => { m.action(a, 'super', { aim: 0, dist: 120 }); runMs(m, 1200); }, ch.id);
     for (const p of m.players) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.hp), ch.id);
   }
+});
+
+test('sezon karakteri (Aurora) kutu/mağaza havuzunda çıkmaz; yalnızca Geçiş ile kazanılır, savaşta çalışır', () => {
+  const CHm = require('../shared/characters'), boxes = require('../server/game/boxes');
+  assert.equal(CHm.byId.aurora.season, 1);
+  const u = { gold: 0, gems: 0, power: 0, brawlers: [], ownedSkins: [], ownedIcons: [], cosmetics: [], chests: {}, brawler(id) { return this.brawlers.find(b => b.id === id); } };
+  for (let i = 0; i < 400; i++) { const r = boxes.openBox(u, 'legend'); for (const x of r) { assert.ok(!(x.kind === 'char' && x.id === 'aurora'), 'kutudan çıkmamalı'); assert.ok(!(x.kind === 'skin' && CHm.skinById[x.id] && CHm.skinById[x.id].passOnly)); } }
+  const so = shop.slotOffers({ _id: 'x', brawler: () => null, ownedSkins: [] }, 5).filter(o => o.section === 'char'); assert.ok(so.every(o => o.charId !== 'aurora'));
+  assert.equal(shop.findOffer('char:aurora'), null);
+  const m = mk('teambattle', [P(1, 'A', 'aurora'), P(2, 'B', 'granit')], { mapId: 'cicek_vadisi', practice: true }); toPlay(m); const a = m.players[0], b = m.players[1]; place(a, 300, 400); place(b, 420, 400); b.spawnShieldUntil = 0; a.spawnShieldUntil = 0;
+  m.setInput(a, { mx: 0, my: 0, aim: 0, fire: true }); runMs(m, 1500); assert.ok(b.hp < b.maxHp, 'Aurora saldırısı hasar verir'); a.sup = 100; m.useSuper(a); assert.equal(a.stats.supers, 1);
+});
+test('asist ve süper sayacı maç sonucunda raporlanır', () => {
+  const m = mk('teambattle', [P(1, 'A'), P(2, 'A'), P(3, 'B')], { mapId: 'cicek_vadisi', practice: true }); toPlay(m); const [a, c, v] = m.players; v.spawnShieldUntil = 0; a.spawnShieldUntil = 0; c.spawnShieldUntil = 0;
+  m.damage(v, 100, c); m.damage(v, 1e6, a); assert.equal(a.stats.kills, 1); assert.equal(c.stats.assists, 1);
 });

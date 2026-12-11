@@ -30,6 +30,7 @@ function createServer() {
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/profile', require('./routes/profile'));
   app.use('/api/economy', require('./routes/economy'));
+  app.use('/api/pass', require('./routes/pass'));
   app.use('/api/friends', require('./routes/friends'));
   app.use('/api/clans', require('./routes/clans'));
   app.use('/api/leaderboard', require('./routes/leaderboard'));

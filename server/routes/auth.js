@@ -20,9 +20,10 @@ router.post('/register', limiter, wrap(async (req, res) => {
   if (exists) fail(409, exists.usernameLower === username.toLowerCase() ? 'Bu kullanıcı adı alınmış.' : 'Bu e-posta zaten kayıtlı.');
   const user = new User({
     username, usernameLower: username.toLowerCase(), email: email.toLowerCase(), passwordHash: await bcrypt.hash(password, 10),
-    gold: C.START.gold, gems: C.START.gems + C.WELCOME_GEMS, power: C.START.power,
+    gold: C.START.gold + C.GIFT2.gold, gems: C.START.gems + C.WELCOME_GEMS + C.GIFT3.gems, gift3: { granted: true, seen: false, at: new Date(), gems: C.GIFT3.gems }, power: C.START.power + C.GIFT2.power,
+    gift2: { granted: true, seen: false, at: new Date(), gold: C.GIFT2.gold, power: C.GIFT2.power },
     welcomeGift: { granted: true, seen: false, at: new Date(), gems: C.WELCOME_GEMS },
-    brawlers: C.START.brawlers.map(id => ({ id })), selectedBrawler: C.START.brawlers[0], ownedIcons: CH.PROFILE_ICONS.filter(i => !i.price).map(i => i.id)
+    brawlers: C.START.brawlers.map(id => ({ id })), selectedBrawler: C.START.brawlers[0], ownedIcons: CH.PROFILE_ICONS.filter(i => !i.price && !i.passOnly).map(i => i.id)
   });
   ensureQuests(user);
   await user.save();
