@@ -91,6 +91,12 @@ function createModel(name, schema, store, models) {
 
   function hydrate(raw) {
     const d = Object.create(proto); Object.assign(d, clone(raw));
+    // eski kayıtlarda sonradan eklenen alanlar yoksa şema varsayılanlarını doldur (anlık görüntü ham kalır; veri yalnızca kaydedilirse yazılır)
+    for (const k of Object.keys(compiled.root.f)) {
+      const node = compiled.root.f[k];
+      if (raw[k] === undefined) { const v = build(node, undefined, k); if (v !== undefined) d[k] = v; }
+      else if (node.k === 'obj' && raw[k] !== null && typeof raw[k] === 'object' && !Array.isArray(raw[k])) d[k] = build(node, raw[k], k);
+    }
     Object.defineProperty(d, STATE, { value: { isNew: false, snap: clone(raw) }, writable: true, enumerable: false });
     return d;
   }

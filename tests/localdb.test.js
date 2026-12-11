@@ -148,3 +148,11 @@ test('mongoexport (Extended JSON) dosyalarından içe aktarma: kullanıcı, klan
   assert.equal((await Clan.findById(u.clan).populate('members.user', 'username')).members[0].user.username, 'Mongo'); assert.equal(await Match.countDocuments({}), 1);
   await db.disconnect(); await db.connect({ databaseUrl: '', dataDir: dir }); fs.rmSync(d5, { recursive: true, force: true });
 });
+
+test('eski kayıt okunurken eksik alanlar şema varsayılanıyla dolar (Klan/Kullanıcı 500 vermez)', async () => {
+  const c = await Clan.create({ name: 'EskiKlan', tag: 'EK', members: [] });
+  const coll = db.getStore().collection('clans'); const raw = JSON.parse(JSON.stringify(coll.get(c._id)));
+  delete raw.applications; delete raw.mutes; delete raw.points; delete raw.invites; coll.commit(raw._id, raw);
+  const back = await Clan.findById(c._id);
+  assert.deepEqual(back.applications, []); assert.deepEqual(back.mutes, []); assert.equal(back.points, 0);
+});
