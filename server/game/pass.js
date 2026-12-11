@@ -9,7 +9,11 @@ const T = ['free', 'legend', 'plus'];
 /** Yeni sezon başladıysa eski ilerlemeyi arşive taşır ve sıfırlar (alınmamış eski ödüller yeniden dağıtılmaz). Değişirse true. */
 function ensureSeason(u, now = Date.now()) {
   const S = P.seasonAt(now);
-  if (u.pass && u.pass.season === S.n) return false;
+  if (u.pass && u.pass.season === S.n) {   // eski kayıtlarda eksik alanları tamamla
+    let fixed = false; const c = u.pass.claimed = u.pass.claimed || {};
+    for (const k of T) if (!Array.isArray(c[k])) { c[k] = []; fixed = true; }
+    return fixed;
+  }
   if (u.pass && u.pass.season > 0) {
     u.passHistory = [...(u.passHistory || []), { season: u.pass.season, xp: u.pass.xp, tier: P.tierOf(u.pass.xp), level: u.pass.level, claimed: { free: u.pass.claimed.free.length, legend: u.pass.claimed.legend.length, plus: u.pass.claimed.plus.length }, archivedAt: new Date(now) }].slice(-20);
   }

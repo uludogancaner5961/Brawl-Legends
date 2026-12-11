@@ -292,3 +292,12 @@ test('asist ve süper sayacı maç sonucunda raporlanır', () => {
   const m = mk('teambattle', [P(1, 'A'), P(2, 'A'), P(3, 'B')], { mapId: 'cicek_vadisi', practice: true }); toPlay(m); const [a, c, v] = m.players; v.spawnShieldUntil = 0; a.spawnShieldUntil = 0; c.spawnShieldUntil = 0;
   m.damage(v, 100, c); m.damage(v, 1e6, a); assert.equal(a.stats.kills, 1); assert.equal(c.stats.assists, 1);
 });
+
+test('eski hesap (cosmetics/ownedIcons/chests/pass.claimed alanı eksik): Geçiş ödülü 500 vermez', () => {
+  const boxes = require('../server/game/boxes'), PS = require('../server/game/pass'), P = require('../shared/pass');
+  const u = { gems: 0, gold: 0, power: 0, pass: { season: P.seasonAt().n, xp: 30 * P.TIER_XP, level: 2, autoTo: 0 } };   // claimed + cosmetics yok
+  assert.doesNotThrow(() => PS.ensureSeason(u));
+  const out = boxes.applyRewards(u, [{ t: 'cos', v: 'frame:legend' }, { t: 'icon', v: '🌌' }, { t: 'box', v: 'small' }]);
+  assert.equal(out.length, 3); assert.deepEqual(u.cosmetics, ['frame:legend']); assert.equal(u.chests.small, 1);
+  const r = PS.claim(u, 'plus', 5); assert.ok(!r.error, r.error); assert.deepEqual(u.pass.claimed.plus, [5]);
+});

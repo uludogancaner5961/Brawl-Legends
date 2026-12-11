@@ -47,7 +47,7 @@ router.post('/equip', wrap(async (req, res) => {
     if (id) {
       const d = COS.byId[String(id)];
       if (!d || COS.KIND(d.id) !== slot) fail(400, 'Geçersiz öğe.');
-      if (!d.free && !u.cosmetics.includes(d.id)) fail(400, 'Bu öğeye sahip değilsin.');
+      if (!d.free && !(u.cosmetics || []).includes(d.id)) fail(400, 'Bu öğeye sahip değilsin.');
     }
     u.style = { ...(u.style || {}), [slot]: id ? String(id) : (slot === 'card' ? 'card:basic' : '') };
   });

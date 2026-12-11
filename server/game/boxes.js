@@ -75,11 +75,11 @@ function applyRewards(user, rewards) {
       case 'gold': user.gold += r.v; out.push({ kind: 'gold', amount: r.v }); break;
       case 'gems': user.gems += r.v; out.push({ kind: 'gems', amount: r.v }); break;
       case 'power': user.power += r.v; out.push({ kind: 'power', amount: r.v }); break;
-      case 'box': user.chests[r.v] = (user.chests[r.v] || 0) + n; out.push({ kind: 'box', id: r.v, amount: n }); break;
+      case 'box': if (!user.chests) user.chests = {}; user.chests[r.v] = (user.chests[r.v] || 0) + n; out.push({ kind: 'box', id: r.v, amount: n }); break;
       case 'skin': out.push(grantSkin(user, r.v)); break;
       case 'char': out.push(grantCharacter(user, r.v)); break;
-      case 'icon': if (!user.ownedIcons.includes(r.v)) user.ownedIcons.push(r.v); out.push({ kind: 'icon', id: r.v }); break;
-      case 'cos': if (!user.cosmetics.includes(r.v)) user.cosmetics.push(r.v); out.push({ kind: 'cos', id: r.v }); break;
+      case 'icon': if (!Array.isArray(user.ownedIcons)) user.ownedIcons = []; if (!user.ownedIcons.includes(r.v)) user.ownedIcons = [...user.ownedIcons, r.v]; out.push({ kind: 'icon', id: r.v }); break;
+      case 'cos': if (!Array.isArray(user.cosmetics)) user.cosmetics = []; if (!user.cosmetics.includes(r.v)) user.cosmetics = [...user.cosmetics, r.v]; out.push({ kind: 'cos', id: r.v }); break;
       default: throw new Error('Bilinmeyen ödül: ' + r.t);
     }
   }
